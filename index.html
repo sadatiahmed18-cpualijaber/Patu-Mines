@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#14532D" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="BUMSA" />
+    <link rel="apple-touch-icon" href="/bumsa-apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/bumsa-icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/bumsa-icon-512.png" />
+    <link rel="shortcut icon" href="/bumsa-favicon.ico" />
+    <title>BUMSA Nagongera Campus — Busitema University Muslim Students</title>
+    <meta
+      name="description"
+      content="Official BUMSA Nagongera Campus portal at Busitema University: installable mobile app, Holy Quran Tajweed audio, Qibla compass, Islamic calendar, constitution, and member registry."
+    />
+    <meta
+      name="keywords"
+      content="BUMSA Nagongera Campus, BUMSA, Busitema University Muslim Students Association, Nagongera Campus Mosque, Busitema Muslim Students, Holy Quran Tajweed Uganda"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:site_name" content="BUMSA Nagongera Campus" />
+    <meta property="og:title" content="BUMSA Nagongera Campus — Busitema University" />
+    <meta
+      property="og:description"
+      content="Access BUMSA Nagongera Campus on any phone: installable app, Holy Quran audio with Tajweed, prayer times, Qibla compass, Islamic calendar, and member portal."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/bumsa-icon-512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="BUMSA Nagongera Campus — Busitema University" />
+    <meta
+      name="twitter:description"
+      content="Official portal and installable mobile app for BUMSA Nagongera Campus, Busitema University."
+    />
+    <meta name="twitter:image" content="/bumsa-icon-512.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "BUMSA Nagongera Campus",
+        "alternateName": [
+          "BUMSA Nagongera",
+          "Busitema University Muslim Students Association Nagongera Campus"
+        ],
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "All",
+        "description": "Official campus portal and offline-ready mobile app for Busitema University Muslim Students Association (BUMSA) at Nagongera Campus, founded 2007.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "UGX"
+        }
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#FAF8F4] text-[#18181B] antialiased dark:bg-[#0D1310] dark:text-[#F3F4F1]">
+    <div id="root"></div>
+    <script>
+      window.__bumsaDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__bumsaDeferredPrompt = e;
+        window.dispatchEvent(new Event('bumsa-install-ready'));
+      });
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

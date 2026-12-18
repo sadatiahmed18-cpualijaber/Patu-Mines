@@ -1,0 +1,819 @@
+import React, {useState} from 'react';
+import {
+  Bookmark,
+  Calendar,
+  Check,
+  Copy,
+  ExternalLink,
+  MessageCircle,
+  Pin,
+  Radio,
+  Search,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
+import {
+  Announcement,
+  AnnouncementCategory,
+  DailyReminder,
+  LeaderProfile,
+  LiveFeedItem,
+  StudentAccount,
+  WhatsappGroup,
+} from '../types/bumsa';
+
+interface AnnouncementsAndRemindersProps {
+  announcements: Announcement[];
+  reminders: DailyReminder[];
+  liveFeed: LiveFeedItem[];
+  whatsappGroups: WhatsappGroup[];
+  currentUser: StudentAccount | null;
+  onToggleSaveReminder: (id: string) => void;
+}
+
+const ANN_FILTERS: ('All' | AnnouncementCategory)[] = [
+  'All',
+  'Official',
+  "Jumu'ah",
+  'Academic',
+  'Welfare',
+  'Urgent',
+];
+
+export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersProps> = ({
+  announcements,
+  reminders,
+  liveFeed,
+  whatsappGroups,
+  currentUser,
+  onToggleSaveReminder,
+}) => {
+  const [filter, setFilter] = useState<'All' | AnnouncementCategory>('All');
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const sortedAnnouncements = [...announcements]
+    .filter((a) => (filter === 'All' ? true : a.category === filter))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+
+  const handleCopyReminder = async (rem: DailyReminder) => {
+    const text = `${rem.title}\n\n${rem.arabicText}\n"${rem.translation}"\n— ${rem.source}\n\n${rem.reflection}\n\nShared via BUMSA Nagongera Campus`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(rem.id);
+      window.setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      // Ignore clipboard denial
+    }
+  };
+
+  const buildWhatsappHref = (grp: WhatsappGroup): string => {
+    if (grp.inviteUrl && grp.inviteUrl.trim()) {
+      return grp.inviteUrl.trim();
+    }
+    const digits = grp.adminPhone.replace(/\D/g, '') || '256756390118';
+    const message = `Assalamu Alaikum! Please add me to the "${grp.name}" WhatsApp group for BUMSA Nagongera Campus.`;
+    return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  };
+
+  return (
+    <div className="space-y-10">
+      <div>
+        <h1 className="font-display text-3xl font-semibold text-stone-950 dark:text-white">
+          Live Feed, WhatsApp Groups &amp; Notices
+        </h1>
+        <p className="text-sm text-stone-600 dark:text-zinc-300 mt-1">
+          Real-time campus updates published by the BUMSA Admin, direct connections to all BUMSA
+          Nagongera WhatsApp groups, official announcements, and daily Islamic reminders.
+        </p>
+      </div>
+
+      {/* Campus Live Feed */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white flex items-center gap-2">
+            <Radio className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
+            BUMSA Campus Live Feed
+          </h2>
+          <span className="text-xs text-stone-500 dark:text-zinc-400 font-mono-tabular">
+            {liveFeed.length} updates
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {liveFeed.map((item) => (
+            <article
+              key={item.id}
+              className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
+                <div className="flex items-center gap-2">
+                  {item.isLiveNow && (
+                    <span className="px-2 py-0.5 rounded bg-[#14532D] text-white font-semibold text-[10px] tracking-wider uppercase">
+                      LIVE
+                    </span>
+                  )}
+                  <span className="font-medium text-stone-700 dark:text-zinc-300">
+                    {item.category}
+                  </span>
+                </div>
+                <span className="font-mono-tabular">{item.postedAt}</span>
+              </div>
+
+              <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                {item.title}
+              </h3>
+
+              {item.imageDataUrl && (
+                <img
+                  src={item.imageDataUrl}
+                  alt={item.title}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-44 rounded-xl object-cover border border-stone-200 dark:border-zinc-800"
+                />
+              )}
+
+              <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+                {item.message}
+              </p>
+
+              <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
+                <span>Posted by {item.postedBy}</span>
+                {item.streamUrl && (
+                  <a
+                    href={item.streamUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-semibold text-[#14532D] dark:text-emerald-400 hover:underline"
+                  >
+                    Open Live Link
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      {/* Official BUMSA WhatsApp Groups Directory */}
+      <section className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white flex items-center gap-2">
+              <MessageCircle className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
+              Official BUMSA Nagongera WhatsApp Groups
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+              Join the official BUMSA Nagongera Group for campus activities or the BUMSA GENERAL
+              Group uniting all Busitema University campuses.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {whatsappGroups.map((grp) => {
+            const hasDirectInvite = Boolean(grp.inviteUrl && grp.inviteUrl.trim());
+            return (
+              <article
+                key={grp.id}
+                className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 flex flex-col justify-between gap-4"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#14532D] dark:text-emerald-400">
+                      {grp.audience}
+                    </span>
+                    <span className="font-mono-tabular text-stone-500 dark:text-zinc-400">
+                      +{grp.adminPhone}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-base font-semibold text-stone-950 dark:text-white">
+                    {grp.name}
+                  </h3>
+                  <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
+                    {grp.description}
+                  </p>
+                </div>
+
+                <a
+                  href={buildWhatsappHref(grp)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2 px-3.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  {hasDirectInvite ? 'Join WhatsApp Group' : 'Request Invite on WhatsApp'}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Announcements Board */}
+        <section className="lg:col-span-7 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+              Announcements Board
+            </h2>
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-stone-100 dark:bg-zinc-900 rounded-lg border border-stone-200 dark:border-zinc-800">
+              {ANN_FILTERS.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setFilter(cat)}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+                    filter === cat
+                      ? 'bg-white dark:bg-zinc-800 text-stone-950 dark:text-white shadow-sm'
+                      : 'text-stone-600 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {sortedAnnouncements.length === 0 ? (
+              <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-stone-500 dark:text-zinc-400">
+                No announcements found under this category.
+              </div>
+            ) : (
+              sortedAnnouncements.map((item) => (
+                <article
+                  key={item.id}
+                  className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-4 text-xs text-stone-500 dark:text-zinc-400">
+                    <span className="flex items-center gap-1.5">
+                      {item.pinned && (
+                        <Pin className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+                      )}
+                      {item.category} · {item.publishedAt}
+                    </span>
+                    <span>
+                      {item.authorName} · {item.authorRole}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+                    {item.body}
+                  </p>
+                </article>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* Daily Islamic Reminders */}
+        <section className="lg:col-span-5 space-y-5">
+          <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+            Daily Islamic Reminders
+          </h2>
+          <div className="space-y-4">
+            {reminders.map((rem) => {
+              const isSaved = currentUser?.savedReminders.includes(rem.id) ?? false;
+              const isCopied = copiedId === rem.id;
+              return (
+                <article
+                  key={rem.id}
+                  className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4"
+                >
+                  <div className="flex items-center justify-between text-xs text-stone-500 dark:text-zinc-400">
+                    <span>
+                      {rem.category} · {rem.date}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyReminder(rem)}
+                        className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300"
+                        title="Copy reminder text"
+                        aria-label="Copy reminder text"
+                      >
+                        {isCopied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      {currentUser && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleSaveReminder(rem.id)}
+                          className={`p-1.5 rounded-md border transition-colors ${
+                            isSaved
+                              ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800'
+                          }`}
+                          title={isSaved ? 'Remove bookmark' : 'Bookmark reminder'}
+                          aria-label={isSaved ? 'Remove bookmark' : 'Bookmark reminder'}
+                        >
+                          <Bookmark className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                    {rem.title}
+                  </h3>
+                  <p className="font-arabic text-xl leading-loose text-[#14532D] dark:text-emerald-300">
+                    {rem.arabicText}
+                  </p>
+                  <p className="text-sm italic text-stone-800 dark:text-zinc-200 leading-relaxed">
+                    &ldquo;{rem.translation}&rdquo;
+                  </p>
+                  <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
+                    {rem.source} · Shared by {rem.author}
+                  </p>
+                  <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
+                    {rem.reflection}
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+interface LeadershipHierarchyProps {
+  leaders: LeaderProfile[];
+  currentLeadershipTerm?: string;
+  isAdminAuthenticated?: boolean;
+  onNavigateAdmin?: () => void;
+  onDeleteLeader?: (id: string) => void;
+}
+
+function normalizeYearQuery(term?: string): string {
+  return (term ?? '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+function extractLeadingYear(term?: string): number {
+  const m = (term ?? '').match(/(20\d{2}|19\d{2})/);
+  return m ? Number(m[1]) : 0;
+}
+
+export const LeadershipHierarchyView: React.FC<LeadershipHierarchyProps> = ({
+  leaders,
+  currentLeadershipTerm = '2026 / 2027',
+  isAdminAuthenticated = false,
+  onNavigateAdmin,
+  onDeleteLeader,
+}) => {
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [selectedTerm, setSelectedTerm] = useState<string>(currentLeadershipTerm);
+  const [yearSearchInput, setYearSearchInput] = useState<string>('');
+  const [wingFilter, setWingFilter] = useState<string>('All');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    setSelectedTerm(currentLeadershipTerm);
+  }, [currentLeadershipTerm]);
+
+  const termMap = new Map<string, string>();
+  if (currentLeadershipTerm.trim()) {
+    termMap.set(normalizeYearQuery(currentLeadershipTerm), currentLeadershipTerm.trim());
+  }
+  for (const l of leaders) {
+    const label = (l.term || currentLeadershipTerm).trim();
+    const key = normalizeYearQuery(label);
+    if (key && !termMap.has(key)) {
+      termMap.set(key, label);
+    }
+  }
+  const availableTerms = Array.from(termMap.values()).sort((a, b) => {
+    const aIsCurrent = normalizeYearQuery(a) === normalizeYearQuery(currentLeadershipTerm);
+    const bIsCurrent = normalizeYearQuery(b) === normalizeYearQuery(currentLeadershipTerm);
+    if (aIsCurrent && !bIsCurrent) return -1;
+    if (!aIsCurrent && bIsCurrent) return 1;
+    return extractLeadingYear(b) - extractLeadingYear(a);
+  });
+
+  const normalizedTypedYear = normalizeYearQuery(yearSearchInput);
+  const isSearchingYear = normalizedTypedYear.length > 0;
+
+  const yearScopedLeaders = [...leaders]
+    .filter((l) => {
+      if (isSearchingYear) {
+        return normalizeYearQuery(l.term).includes(normalizedTypedYear);
+      }
+      if (selectedTerm === '__ALL__') return true;
+      return normalizeYearQuery(l.term) === normalizeYearQuery(selectedTerm);
+    })
+    .sort((a, b) => {
+      if (selectedTerm === '__ALL__' || isSearchingYear) {
+        const yearDiff = extractLeadingYear(b.term) - extractLeadingYear(a.term);
+        if (yearDiff !== 0) return yearDiff;
+      }
+      return a.rankOrder - b.rankOrder;
+    });
+
+  const availableWings = [
+    'All',
+    ...Array.from(
+      new Set(yearScopedLeaders.map((l) => l.wing || 'Executive Committee').filter(Boolean))
+    ),
+  ];
+
+  const filteredLeaders = yearScopedLeaders.filter((l) => {
+    const matchesWing =
+      wingFilter === 'All' || (l.wing || 'Executive Committee') === wingFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      l.fullName.toLowerCase().includes(q) ||
+      l.title.toLowerCase().includes(q) ||
+      l.portfolio.toLowerCase().includes(q) ||
+      (l.credentialsSummary ?? '').toLowerCase().includes(q);
+    return matchesWing && matchesSearch;
+  });
+
+  const showTierSplit =
+    !isSearchingYear && selectedTerm !== '__ALL__' && wingFilter === 'All' && !searchQuery.trim();
+  const topExecutive = showTierSplit ? filteredLeaders[0] : undefined;
+  const seniorCabinet = topExecutive ? filteredLeaders.slice(1, 4) : [];
+  const remainingLeaders = topExecutive ? filteredLeaders.slice(4) : filteredLeaders;
+
+  const renderLeaderPortrait = (leader: LeaderProfile) => {
+    const showImg = Boolean(leader.photoUrl) && !failedImages[leader.id];
+    if (showImg) {
+      return (
+        <img
+          src={leader.photoUrl}
+          alt={`${leader.fullName} — ${leader.title}`}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedImages((prev) => ({...prev, [leader.id]: true}))}
+          className="w-full h-full object-cover object-top"
+        />
+      );
+    }
+
+    const initials = leader.fullName
+      .split(' ')
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join('')
+      .toUpperCase();
+
+    return (
+      <div className="w-full h-full bg-[#FAF8F4] dark:bg-zinc-900 flex flex-col items-center justify-center text-stone-500 dark:text-zinc-400">
+        <span className="font-display text-2xl font-semibold text-[#14532D] dark:text-emerald-400">
+          {initials || 'B'}
+        </span>
+        <span className="text-xs mt-1">Photo</span>
+      </div>
+    );
+  };
+
+  const renderAdminDeleteControl = (leader: LeaderProfile) => {
+    if (!isAdminAuthenticated || !onDeleteLeader) return null;
+    if (confirmDeleteId === leader.id) {
+      return (
+        <div className="inline-flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              onDeleteLeader(leader.id);
+              setConfirmDeleteId(null);
+            }}
+            className="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-xs font-semibold whitespace-nowrap"
+          >
+            Confirm Delete
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirmDeleteId(null)}
+            className="px-2.5 py-1 rounded-md border border-stone-300 dark:border-zinc-700 text-xs font-semibold"
+          >
+            Cancel
+          </button>
+        </div>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => setConfirmDeleteId(leader.id)}
+        className="px-2.5 py-1 rounded-md border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+        aria-label={`Delete leadership post ${leader.fullName}`}
+      >
+        <Trash2 className="w-3 h-3" />
+        Delete Post
+      </button>
+    );
+  };
+
+  const renderLeaderSketchCard = (leader: LeaderProfile) => {
+    const roleLabel =
+      leader.portfolio &&
+      leader.portfolio.trim().toLowerCase() !== leader.title.trim().toLowerCase()
+        ? `${leader.title} (${leader.portfolio})`
+        : leader.title;
+
+    return (
+      <article
+        key={leader.id}
+        className="bg-white dark:bg-[#121916] border-2 border-stone-300 dark:border-zinc-700 rounded-2xl p-5 flex flex-col justify-between gap-4"
+      >
+        <div className="space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="w-28 h-32 sm:w-32 sm:h-36 rounded-lg border-2 border-stone-300 dark:border-zinc-700 overflow-hidden bg-[#FAF8F4] dark:bg-zinc-900 shrink-0">
+              {renderLeaderPortrait(leader)}
+            </div>
+            <span className="font-mono-tabular text-xs font-semibold text-stone-400 dark:text-zinc-500">
+              #{String(leader.rankOrder).padStart(2, '0')}
+            </span>
+          </div>
+
+          <dl className="space-y-1.5 text-sm">
+            <div className="flex items-baseline gap-2">
+              <dt className="font-semibold text-stone-600 dark:text-zinc-400 shrink-0">Name –</dt>
+              <dd className="font-semibold text-stone-950 dark:text-white break-words">
+                {leader.fullName}
+              </dd>
+            </div>
+            <div className="flex items-baseline gap-2">
+              <dt className="font-semibold text-stone-600 dark:text-zinc-400 shrink-0">
+                Post / Role –
+              </dt>
+              <dd className="font-semibold text-[#14532D] dark:text-emerald-400 break-words">
+                {roleLabel}
+              </dd>
+            </div>
+            {leader.mandate && leader.mandate.trim() && (
+              <div className="pt-1 text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
+                <dt className="font-semibold text-stone-600 dark:text-zinc-400 inline mr-1.5">
+                  Duties –
+                </dt>
+                <dd className="inline">{leader.mandate}</dd>
+              </div>
+            )}
+            {(selectedTerm === '__ALL__' || isSearchingYear) && leader.term && (
+              <div className="flex items-baseline gap-2 text-xs text-stone-500 dark:text-zinc-400 pt-0.5">
+                <dt className="shrink-0">Year –</dt>
+                <dd className="font-mono-tabular">{leader.term}</dd>
+              </div>
+            )}
+          </dl>
+        </div>
+
+        {isAdminAuthenticated && onDeleteLeader && (
+          <div className="pt-3 border-t border-stone-200 dark:border-zinc-800 flex justify-end">
+            {renderAdminDeleteControl(leader)}
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-stone-950 dark:text-white">
+            Executive Leadership Hierarchy
+          </h1>
+          <p className="text-sm text-stone-600 dark:text-zinc-300 mt-1">
+            View the current {currentLeadershipTerm} executive or tap in any past academic year to
+            look up former BUMSA Nagongera leadership hierarchy records.
+          </p>
+        </div>
+        {isAdminAuthenticated && onNavigateAdmin && (
+          <button
+            type="button"
+            onClick={onNavigateAdmin}
+            className="px-4 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold text-stone-800 dark:text-zinc-100 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start md:self-auto"
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+            Manage Leadership Posts
+          </button>
+        )}
+      </div>
+
+      {/* Academic Year Lookup & Switcher */}
+      <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-stone-950 dark:text-white flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
+              Search Academic Year Leadership Hierarchy
+            </h2>
+            <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+              Tap in any academic year (e.g. 2025, 2026 / 2027) or select a recorded year below to
+              view its executive leadership if archived.
+            </p>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="search"
+              value={yearSearchInput}
+              onChange={(e) => setYearSearchInput(e.target.value)}
+              placeholder="Tap in academic year (e.g. 2025)..."
+              className="w-full pl-8 pr-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-mono-tabular"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {availableTerms.map((termLabel) => {
+            const isCurrent =
+              normalizeYearQuery(termLabel) === normalizeYearQuery(currentLeadershipTerm);
+            const countForTerm = leaders.filter(
+              (l) => normalizeYearQuery(l.term) === normalizeYearQuery(termLabel)
+            ).length;
+            const isActive =
+              !isSearchingYear &&
+              normalizeYearQuery(selectedTerm) === normalizeYearQuery(termLabel);
+            return (
+              <button
+                key={termLabel}
+                type="button"
+                onClick={() => {
+                  setYearSearchInput('');
+                  setSelectedTerm(termLabel);
+                  setWingFilter('All');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap font-mono-tabular ${
+                  isActive
+                    ? 'bg-[#14532D] text-white'
+                    : 'bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:border-[#14532D]'
+                }`}
+              >
+                {termLabel} {isCurrent ? '(Current)' : '(Former)'} · {countForTerm}
+              </button>
+            );
+          })}
+          {leaders.length > 0 && availableTerms.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                setYearSearchInput('');
+                setSelectedTerm('__ALL__');
+                setWingFilter('All');
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                !isSearchingYear && selectedTerm === '__ALL__'
+                  ? 'bg-[#14532D] text-white'
+                  : 'bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:border-[#14532D]'
+              }`}
+            >
+              All Recorded Years ({leaders.length})
+            </button>
+          )}
+        </div>
+      </section>
+
+      {leaders.length === 0 ? (
+        <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 text-center space-y-3">
+          <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+            {isSearchingYear
+              ? `No Leadership Hierarchy Found for "${yearSearchInput.trim()}"`
+              : `No Leadership Posts Published for ${selectedTerm}`}
+          </h2>
+          <p className="text-sm text-stone-600 dark:text-zinc-300 max-w-xl mx-auto leading-relaxed">
+            {isSearchingYear
+              ? `There are no archived leadership hierarchy records matching academic year "${yearSearchInput.trim()}" yet.`
+              : 'All BUMSA Nagongera Campus executive posts, office bearers, and portraits are uploaded directly by the Association Admin. Check back shortly once the current term hierarchy has been published.'}
+          </p>
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            {isSearchingYear && (
+              <button
+                type="button"
+                onClick={() => setYearSearchInput('')}
+                className="px-4 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold"
+              >
+                Clear Year Search
+              </button>
+            )}
+            {isAdminAuthenticated && onNavigateAdmin && (
+              <button
+                type="button"
+                onClick={onNavigateAdmin}
+                className="px-5 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold"
+              >
+                Upload Leadership Posts Now
+              </button>
+            )}
+          </div>
+        </section>
+      ) : yearScopedLeaders.length === 0 ? (
+        <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 text-center space-y-3">
+          <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+            {isSearchingYear
+              ? `No Leadership Hierarchy Found for "${yearSearchInput.trim()}"`
+              : `No Posts Recorded for Academic Year ${selectedTerm}`}
+          </h2>
+          <p className="text-sm text-stone-600 dark:text-zinc-300 max-w-lg mx-auto leading-relaxed">
+            {isSearchingYear
+              ? `No leadership hierarchy information exists in the archive for "${yearSearchInput.trim()}". Try searching another year or select one of the recorded academic years above.`
+              : `No leadership posts have been uploaded for ${selectedTerm} yet. Former academic years remain saved and selectable above.`}
+          </p>
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
+            {isSearchingYear && (
+              <button
+                type="button"
+                onClick={() => setYearSearchInput('')}
+                className="px-4 py-2 rounded-lg bg-[#14532D] text-white text-xs font-semibold"
+              >
+                Return to {currentLeadershipTerm}
+              </button>
+            )}
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* Filter & Search Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {availableWings.length > 2 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {availableWings.map((wing) => (
+                  <button
+                    key={wing}
+                    type="button"
+                    onClick={() => setWingFilter(wing)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                      wingFilter === wing
+                        ? 'bg-[#14532D] text-white'
+                        : 'bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800'
+                    }`}
+                  >
+                    {wing}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs font-mono-tabular text-stone-600 dark:text-zinc-300">
+                {isSearchingYear
+                  ? `Showing ${yearScopedLeaders.length} post${yearScopedLeaders.length === 1 ? '' : 's'} matching year "${yearSearchInput.trim()}"`
+                  : selectedTerm === '__ALL__'
+                    ? `Showing all ${yearScopedLeaders.length} recorded posts across academic years`
+                    : `${selectedTerm} (${normalizeYearQuery(selectedTerm) === normalizeYearQuery(currentLeadershipTerm) ? 'Current Executive' : 'Former Executive Archive'}) · ${yearScopedLeaders.length} post${yearScopedLeaders.length === 1 ? '' : 's'}`}
+              </p>
+            )}
+
+            <div className="relative w-full sm:w-64">
+              <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search name or post / role..."
+                className="w-full pl-8 pr-3 py-2 rounded-lg border border-stone-200 dark:border-zinc-800 bg-white dark:bg-[#121916] text-xs"
+              />
+            </div>
+          </div>
+
+          {filteredLeaders.length === 0 ? (
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-stone-500 dark:text-zinc-400">
+              No leadership posts matched your search or wing filter.
+            </div>
+          ) : (
+            <div className="space-y-8">
+              {/* Top Executive Post */}
+              {topExecutive && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {renderLeaderSketchCard(topExecutive)}
+                </div>
+              )}
+
+              {/* Senior Cabinet */}
+              {seniorCabinet.length > 0 && (
+                <section className="space-y-4">
+                  <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                    Senior Executive Cabinet
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {seniorCabinet.map((leader) => renderLeaderSketchCard(leader))}
+                  </div>
+                </section>
+              )}
+
+              {/* Additional Portfolio Posts */}
+              {remainingLeaders.length > 0 && (
+                <section className="space-y-4">
+                  <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                    {topExecutive ? 'Secretariat, Committee & Portfolio Posts' : 'Leadership Posts'}
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {remainingLeaders.map((leader) => renderLeaderSketchCard(leader))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};

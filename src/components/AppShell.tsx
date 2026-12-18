@@ -1,0 +1,299 @@
+import React, {useState} from 'react';
+import {
+  BookMarked,
+  BookOpen,
+  CalendarDays,
+  Compass,
+  HandCoins,
+  LayoutDashboard,
+  Megaphone,
+  Menu,
+  Moon,
+  ShieldCheck,
+  Sun,
+  UserCheck,
+  Users,
+  X,
+} from 'lucide-react';
+import {BUMSA_LOGO_IMAGE} from '../data/seedData';
+import {NavSection, StudentAccount} from '../types/bumsa';
+import {OfflineIndicator, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
+
+interface AppShellProps {
+  activeSection: NavSection;
+  onNavigate: (section: NavSection) => void;
+  currentUser: StudentAccount | null;
+  isAdminAuthenticated: boolean;
+  unreadAdminNotifs?: number;
+  logoUrl?: string;
+  darkMode: boolean;
+  onToggleDarkMode: () => void;
+  children: React.ReactNode;
+}
+
+const SECTION_LABELS: Record<NavSection, string> = {
+  overview: 'Campus Hub',
+  about: 'About BUMSA & Constitution',
+  quran: 'Holy Quran & Reciters',
+  qibla: 'Qibla Direction',
+  calendar: 'Islamic Calendar & Events',
+  community: 'Live Feed, Notices & WhatsApp',
+  leadership: 'Leadership Hierarchy',
+  members: 'Member Registration',
+  donations: 'Donations & Sadaqah',
+  account: 'Student Account',
+  admin: 'Executive Admin Console',
+};
+
+interface NavGroup {
+  label: string;
+  items: {id: NavSection; label: string; icon: React.ComponentType<{className?: string}>}[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Campus Portal',
+    items: [
+      {id: 'overview', label: 'Campus Hub', icon: LayoutDashboard},
+      {id: 'about', label: 'About & Constitution', icon: BookMarked},
+      {id: 'community', label: 'Live Feed & WhatsApp', icon: Megaphone},
+      {id: 'calendar', label: 'Islamic Calendar & Events', icon: CalendarDays},
+    ],
+  },
+  {
+    label: 'Spiritual Resources',
+    items: [
+      {id: 'quran', label: 'Holy Quran Audio', icon: BookOpen},
+      {id: 'qibla', label: 'Qibla Compass', icon: Compass},
+    ],
+  },
+  {
+    label: 'Membership & Giving',
+    items: [
+      {id: 'members', label: 'Member Registration', icon: Users},
+      {id: 'donations', label: 'Donations & Sadaqah', icon: HandCoins},
+      {id: 'leadership', label: 'Leadership Hierarchy', icon: UserCheck},
+    ],
+  },
+  {
+    label: 'Accounts & Governance',
+    items: [
+      {id: 'account', label: 'Student Account', icon: UserCheck},
+      {id: 'admin', label: 'Admin Dashboard', icon: ShieldCheck},
+    ],
+  },
+];
+
+export const AppShell: React.FC<AppShellProps> = ({
+  activeSection,
+  onNavigate,
+  currentUser,
+  isAdminAuthenticated,
+  unreadAdminNotifs = 0,
+  logoUrl,
+  darkMode,
+  onToggleDarkMode,
+  children,
+}) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const handleNav = (section: NavSection) => {
+    onNavigate(section);
+    setMobileOpen(false);
+  };
+
+  return (
+    <div className="min-h-screen flex bg-[#FAF8F4] text-[#18181B] dark:bg-[#0D1310] dark:text-[#F3F4F1]">
+      {/* Mobile Sidebar Backdrop */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 lg:hidden"
+          onClick={() => setMobileOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* Left Sidebar Navigation */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-white dark:bg-[#121916] border-r border-stone-200 dark:border-zinc-800 flex flex-col transition-transform duration-200 lg:static lg:translate-x-0 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => handleNav('overview')}
+            className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] rounded min-w-0"
+          >
+            <img
+              src={logoUrl || BUMSA_LOGO_IMAGE}
+              alt="BUMSA Emblem"
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-lg object-cover shrink-0 bg-[#FAF7F2] border border-stone-200 dark:border-zinc-700"
+            />
+            <span className="font-display text-base font-semibold tracking-tight text-[#14532D] dark:text-emerald-400 whitespace-nowrap truncate">
+              BUMSA Nagongera
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="lg:hidden p-2 rounded-md text-stone-500 hover:text-stone-900 dark:text-zinc-400 dark:hover:text-white"
+            aria-label="Close navigation menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6" aria-label="Primary Navigation">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              <p className="px-3 mb-2 text-[11px] font-semibold tracking-wider text-stone-400 dark:text-zinc-500 uppercase">
+                {group.label}
+              </p>
+              <div className="space-y-1">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = activeSection === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleNav(item.id)}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-left ${
+                        active
+                          ? 'bg-[#14532D] text-white dark:bg-emerald-800 dark:text-white'
+                          : 'text-stone-700 hover:bg-stone-100 hover:text-stone-950 dark:text-zinc-300 dark:hover:bg-zinc-800/70 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <span className="truncate flex-1">{item.label}</span>
+                      {item.id === 'admin' && isAdminAuthenticated && unreadAdminNotifs > 0 && (
+                        <span className="font-mono-tabular text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-500 text-stone-950 shrink-0">
+                          {unreadAdminNotifs}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="p-4 border-t border-stone-200 dark:border-zinc-800 space-y-2.5">
+          <PWAInstallButton compact />
+          <ShareAppButton compact />
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-lg border border-stone-200 dark:border-zinc-700 text-xs font-medium text-stone-700 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800 transition-colors whitespace-nowrap"
+          >
+            <span className="flex items-center gap-2">
+              {darkMode ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+              {darkMode ? 'Light Appearance' : 'Dark Appearance'}
+            </span>
+          </button>
+          <p className="text-[11px] leading-relaxed text-stone-500 dark:text-zinc-400 px-1">
+            Busitema University · Est. 2007
+            {isAdminAuthenticated ? ' · Admin Active' : ''}
+          </p>
+        </div>
+      </aside>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Clean 3-Zone Top Header */}
+        <header className="h-16 px-4 sm:px-8 bg-white/95 dark:bg-[#121916]/95 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-8 sticky top-0 z-30">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden p-2 -ml-2 rounded-lg text-stone-600 hover:bg-stone-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <span className="text-sm font-medium text-stone-500 dark:text-zinc-400 truncate">
+              BUMSA Nagongera <span aria-hidden="true">/</span>{' '}
+              <span className="text-stone-900 dark:text-zinc-100 font-semibold">
+                {SECTION_LABELS[activeSection]}
+              </span>
+            </span>
+          </div>
+
+          <nav className="hidden xl:flex items-center gap-6 text-sm font-medium text-stone-600 dark:text-zinc-300">
+            <button
+              type="button"
+              onClick={() => handleNav('about')}
+              className="hover:text-[#14532D] dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              About &amp; Constitution
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNav('quran')}
+              className="hover:text-[#14532D] dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              Holy Quran
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNav('leadership')}
+              className="hover:text-[#14532D] dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              Leadership
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNav('donations')}
+              className="hover:text-[#14532D] dark:hover:text-emerald-400 transition-colors whitespace-nowrap shrink-0"
+            >
+              Donations
+            </button>
+          </nav>
+
+          <div className="shrink-0 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleNav('account')}
+              className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2"
+            >
+              {currentUser?.photoDataUrl && (
+                <img
+                  src={currentUser.photoDataUrl}
+                  alt={currentUser.fullName}
+                  referrerPolicy="no-referrer"
+                  className="w-5 h-5 rounded-full object-cover border border-white/40"
+                />
+              )}
+              <span>
+                {currentUser ? `${currentUser.fullName.split(' ')[0]} Account` : 'Student Sign In'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleNav('admin')}
+              className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border ${
+                isAdminAuthenticated
+                  ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  : 'border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">
+                {isAdminAuthenticated ? 'Admin Active' : 'Admin Login'}
+              </span>
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
+          {children}
+        </main>
+      </div>
+
+      <OfflineIndicator />
+    </div>
+  );
+};

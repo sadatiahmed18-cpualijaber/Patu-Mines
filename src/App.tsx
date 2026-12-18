@@ -1,0 +1,308 @@
+import {useEffect, useRef, useState} from 'react';
+import {AboutConstitutionView} from './components/AboutConstitutionView';
+import {AdminDashboardView} from './components/AdminDashboardView';
+import {AppShell} from './components/AppShell';
+import {
+  AnnouncementsAndRemindersView,
+  LeadershipHierarchyView,
+} from './components/CommunityViews';
+import {DashboardOverview} from './components/DashboardOverview';
+import {DonationsView} from './components/DonationsView';
+import {HolyQuranHub} from './components/HolyQuranHub';
+import {IslamicCalendarEventsView} from './components/IslamicCalendarEventsView';
+import {MembersView} from './components/MembersView';
+import {QiblaCompassView} from './components/QiblaCompassView';
+import {StudentAccountView} from './components/StudentAccountView';
+import {
+  countCachedScriptSurahs,
+  downloadFullQuranScriptOffline,
+  fetchAndCacheAudioUrl,
+  getSurahAudioUrl,
+  QURAN_RECITERS,
+} from './data/quranCatalog';
+import {
+  BUMSA_CONSTITUTION_PDF,
+  BUMSA_LOGO_IMAGE,
+  HERO_MOSQUE_IMAGE,
+  QURAN_BANNER_IMAGE,
+} from './data/seedData';
+import {useBumsaStore} from './store/useBumsaStore';
+import {NavSection} from './types/bumsa';
+
+export default function App() {
+  const [activeSection, setActiveSection] = useState<NavSection>('overview');
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bumsa_theme') === 'dark';
+    } catch {
+      return false;
+    }
+  });
+
+  const store = useBumsaStore();
+  const unreadAdminNotifs = store.db.adminNotifications.filter((n) => !n.read).length;
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem('bumsa_theme', darkMode ? 'dark' : 'light');
+    } catch {
+      // Ignore storage error
+    }
+  }, [darkMode]);
+
+  // Dynamically sync custom BUMSA logo to browser favicon when uploaded
+  useEffect(() => {
+    const customLogo = store.db.branding?.logoDataUrl;
+    const iconLinks = document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]');
+    iconLinks.forEach((link) => {
+      link.href = customLogo || '/bumsa-icon-192.png';
+    });
+    const shortcutLink = document.querySelector<HTMLLinkElement>('link[rel="shortcut icon"]');
+    if (shortcutLink) {
+      shortcutLink.href = customLogo || '/bumsa-favicon.ico';
+    }
+    const appleLink = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
+    if (appleLink) {
+      appleLink.href = customLogo || '/bumsa-apple-touch-icon.png';
+    }
+  }, [store.db.branding?.logoDataUrl]);
+
+  // Automatic background offline pre-sync after download/open so core assets & full Quran work offline
+  const offlinePrewarmAttemptedRef = useRef(false);
+  useEffect(() => {
+    const runOfflinePrewarm = async () => {
+      if (offlinePrewarmAttemptedRef.current) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      offlinePrewarmAttemptedRef.current = true;
+
+      try {
+        if (navigator.storage?.persist) {
+          await navigator.storage.persist();
+        }
+      } catch {
+        // Ignore storage persistence denial
+      }
+
+      if (typeof caches !== 'undefined') {
+        try {
+          const assetCache = await caches.open('bumsa-app-assets-v2');
+          const coreAssets = [
+            '/',
+            '/index.html',
+            BUMSA_LOGO_IMAGE,
+            HERO_MOSQUE_IMAGE,
+            QURAN_BANNER_IMAGE,
+            BUMSA_CONSTITUTION_PDF,
+            '/assets/leaders/waiswa_iman.jpg',
+            '/assets/leaders/lule_ukasha_sufian.jpg',
+            '/assets/leaders/namukoma_saum.jpg',
+            '/assets/leaders/makiika_abdul_rahman.jpg',
+            '/assets/leaders/ahmed_sadati.jpg',
+            '/assets/leaders/ahmed_sadati_kanzu.jpg',
+            '/assets/leaders/ssembusi_kassim.jpg',
+            '/assets/leaders/nambeherwa_sharifah.jpg',
+            '/assets/leaders/nantabo_aisha.jpg',
+            '/assets/leaders/nakato_jalia.jpg',
+            '/assets/leaders/mutesi_anisa_nakisanda.jpg',
+            '/assets/leaders/kaketo_ahmed.jpg',
+            '/assets/leaders/musamba_asilam.jpg',
+            '/assets/leaders/kintu_ashraf.jpg',
+            '/assets/leaders/waiswa_musa.jpg',
+            '/assets/leaders/masimo_shamina.jpg',
+            '/assets/leaders/maseluka_ashraf.jpg',
+            '/assets/leaders/buganzi_rukia.jpg',
+            '/manifest.webmanifest',
+          ];
+          await Promise.all(
+            coreAssets.map(async (assetUrl) => {
+              const hit = await assetCache.match(assetUrl);
+              if (!hit) {
+                const res = await fetch(assetUrl);
+                if (res.ok) {
+                  await assetCache.put(assetUrl, res.clone());
+                }
+              }
+            })
+          );
+        } catch {
+          // Ignore asset cache prewarm failure
+        }
+      }
+
+      if (countCachedScriptSurahs() < 114) {
+        const res = await downloadFullQuranScriptOffline();
+        if (res.ok) {
+          window.dispatchEvent(new Event('bumsa-offline-sync-updated'));
+        }
+      }
+
+      const defaultReciterId = QURAN_RECITERS[0]?.id;
+      if (defaultReciterId) {
+        const starterSurahs = [1, 103, 112, 113, 114];
+        await Promise.all(
+          starterSurahs.map((s) => fetchAndCacheAudioUrl(getSurahAudioUrl(defaultReciterId, s)))
+        );
+        window.dispatchEvent(new Event('bumsa-offline-sync-updated'));
+      }
+    };
+
+    const timer = window.setTimeout(() => {
+      void runOfflinePrewarm();
+    }, 1500);
+
+    const handleOnline = () => {
+      if (countCachedScriptSurahs() < 114) {
+        offlinePrewarmAttemptedRef.current = false;
+        void runOfflinePrewarm();
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+
+  return (
+    <AppShell
+      activeSection={activeSection}
+      onNavigate={setActiveSection}
+      currentUser={store.currentUser}
+      isAdminAuthenticated={store.isAdminAuthenticated}
+      unreadAdminNotifs={unreadAdminNotifs}
+      logoUrl={store.db.branding?.logoDataUrl}
+      darkMode={darkMode}
+      onToggleDarkMode={() => setDarkMode((d) => !d)}
+    >
+      {activeSection === 'overview' && (
+        <DashboardOverview db={store.db} onNavigate={setActiveSection} />
+      )}
+      {activeSection === 'about' && (
+        <AboutConstitutionView
+          branding={store.db.branding}
+          customPages={store.db.customAboutPages}
+        />
+      )}
+      {activeSection === 'quran' && (
+        <HolyQuranHub
+          currentUser={store.currentUser}
+          bannerUrl={store.db.branding?.quranBannerDataUrl}
+          onToggleSaveSurah={store.toggleSavedSurah}
+          onMarkSurahRevised={store.markSurahRevised}
+        />
+      )}
+      {activeSection === 'qibla' && <QiblaCompassView />}
+      {activeSection === 'calendar' && (
+        <IslamicCalendarEventsView
+          events={store.db.events}
+          currentUser={store.currentUser}
+          onToggleRsvp={(eventId) => store.toggleEventRsvp(eventId)}
+          onNavigateAccount={() => setActiveSection('account')}
+        />
+      )}
+      {activeSection === 'community' && (
+        <AnnouncementsAndRemindersView
+          announcements={store.db.announcements}
+          reminders={store.db.reminders}
+          liveFeed={store.db.liveFeed}
+          whatsappGroups={store.db.whatsappGroups}
+          currentUser={store.currentUser}
+          onToggleSaveReminder={store.toggleSavedReminder}
+        />
+      )}
+      {activeSection === 'leadership' && (
+        <LeadershipHierarchyView
+          leaders={store.db.leaders}
+          currentLeadershipTerm={store.db.currentLeadershipTerm}
+          isAdminAuthenticated={store.isAdminAuthenticated}
+          onNavigateAdmin={() => setActiveSection('admin')}
+          onDeleteLeader={store.deleteLeader}
+        />
+      )}
+      {activeSection === 'members' && (
+        <MembersView
+          memberCount={store.db.members.length}
+          isAdminAuthenticated={store.isAdminAuthenticated}
+          onNavigateAdmin={() => setActiveSection('admin')}
+          onRegisterMember={store.addMember}
+        />
+      )}
+      {activeSection === 'donations' && (
+        <DonationsView
+          donations={store.db.donations}
+          isAdminAuthenticated={store.isAdminAuthenticated}
+          onNavigateAdmin={() => setActiveSection('admin')}
+          onRecordDonation={store.addDonation}
+        />
+      )}
+      {activeSection === 'account' && (
+        <StudentAccountView
+          currentUser={store.currentUser}
+          logoUrl={store.db.branding?.logoDataUrl}
+          events={store.db.events}
+          donations={store.db.donations}
+          reminders={store.db.reminders}
+          emailNotifications={store.db.emailNotifications}
+          onSignIn={store.signIn}
+          onRegisterAccount={store.registerAccount}
+          onUpdateStudentPhoto={store.updateStudentPhoto}
+          onUpdateAccountDetails={store.updateOwnAccountDetails}
+          onSignOut={store.signOut}
+          onNavigate={setActiveSection}
+        />
+      )}
+      {activeSection === 'admin' && (
+        <AdminDashboardView
+          db={store.db}
+          currentUser={store.currentUser}
+          adminSession={store.adminSession}
+          isAdminAuthenticated={store.isAdminAuthenticated}
+          onAdminSignIn={store.signInAdmin}
+          onUpdatePrimaryAdminCredentials={store.updatePrimaryAdminCredentials}
+          onPromoteStudentToAdmin={store.promoteStudentToAdmin}
+          onRegenerateDelegatedPasscode={store.regenerateDelegatedAdminPasscode}
+          onRevokeDelegatedAdmin={store.revokeDelegatedAdmin}
+          onLockAdmin={store.lockAdminConsole}
+          onMarkNotifRead={store.markAdminNotificationRead}
+          onMarkAllNotifsRead={store.markAllAdminNotificationsRead}
+          onUpdateMemberStatus={store.updateMemberStatus}
+          onAdminUpdateMember={store.adminUpdateMemberDetails}
+          onAdminUpdateAccount={store.adminUpdateAccountDetails}
+          onDeleteMember={store.deleteMember}
+          onDeleteStudentAccount={store.deleteStudentAccount}
+          onDeleteAllStudentRecords={store.deleteAllStudentRecords}
+          onAddEvent={store.addEvent}
+          onDeleteEvent={store.deleteEvent}
+          onToggleVerifyDonation={store.toggleVerifyDonation}
+          onDeleteDonation={store.deleteDonation}
+          onAddLiveFeed={store.addLiveFeedItem}
+          onUpdateLiveFeed={store.updateLiveFeedItem}
+          onToggleLiveFeed={store.toggleLiveFeedStatus}
+          onDeleteLiveFeed={store.deleteLiveFeedItem}
+          onUpdateWhatsappGroup={store.updateWhatsappGroup}
+          onAddWhatsappGroup={store.addWhatsappGroup}
+          onDeleteWhatsappGroup={store.deleteWhatsappGroup}
+          onAddAnnouncement={store.addAnnouncement}
+          onTogglePinAnnouncement={store.togglePinAnnouncement}
+          onDeleteAnnouncement={store.deleteAnnouncement}
+          onAddReminder={store.addReminder}
+          onDeleteReminder={store.deleteReminder}
+          onAddLeader={store.addLeader}
+          onUpdateLeader={store.updateLeader}
+          onMoveLeaderRank={store.moveLeaderRank}
+          onDeleteLeader={store.deleteLeader}
+          onDeleteAllLeaders={store.deleteAllLeaders}
+          onSetActiveLeadershipTerm={store.setActiveLeadershipTerm}
+          onUpdateBranding={store.updateBranding}
+          onExportJson={store.exportDatabaseJson}
+          onExportMembersCsv={store.exportMembersCsv}
+          onExportDonationsCsv={store.exportDonationsCsv}
+          onImportJson={store.importDatabaseJson}
+          onResetDemo={store.resetDemoDatabase}
+        />
+      )}
+    </AppShell>
+  );
+}

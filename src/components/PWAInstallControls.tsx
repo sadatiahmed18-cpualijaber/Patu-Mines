@@ -1,0 +1,242 @@
+import React, {useState} from 'react';
+import {Check, Copy, Download, ExternalLink, Share2, Smartphone, WifiOff, X} from 'lucide-react';
+import {useOnlineStatus, usePWAInstall} from '../hooks/usePWAInstall';
+
+interface PWAInstallButtonProps {
+  compact?: boolean;
+}
+
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({compact = false}) => {
+  const {isInstallable, isInstalled, isIOS, isInIframe, install} = usePWAInstall();
+  const [showGuide, setShowGuide] = useState(false);
+
+  if (isInstalled) return null;
+
+  const currentHref = typeof window !== 'undefined' ? window.location.href : '';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isPrivatePreviewUrl = hostname.startsWith('ais-dev-') || hostname.startsWith('ais-pre-');
+
+  const handleInstallClick = async () => {
+    if (isInstallable) {
+      const ok = await install();
+      if (!ok) {
+        setShowGuide(true);
+      }
+      return;
+    }
+    setShowGuide(true);
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={handleInstallClick}
+        className={`inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors whitespace-nowrap shrink-0 ${
+          isInstallable
+            ? 'bg-[#14532D] hover:bg-[#0F4022] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white'
+            : 'border border-stone-300 dark:border-zinc-700 bg-white/95 dark:bg-zinc-900 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-900 dark:text-zinc-100'
+        } ${compact ? 'px-3 py-2 text-xs w-full' : 'px-4 py-2.5 text-sm'}`}
+      >
+        <Download className="w-4 h-4 shrink-0" />
+        Install App
+      </button>
+
+      {showGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Smartphone className="w-5 h-5 text-[#14532D] dark:text-emerald-400 shrink-0" />
+                <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                  Install BUMSA App
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGuide(false)}
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-zinc-800"
+                aria-label="Close installation guide"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {isInIframe && currentHref && (
+              <a
+                href={currentHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 px-3 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Open in Browser to Install
+              </a>
+            )}
+
+            {isIOS ? (
+              <ol className="text-sm text-stone-700 dark:text-zinc-300 space-y-2 list-decimal list-inside">
+                <li>
+                  Open this page in <strong>Safari</strong>, then tap <strong>Share</strong>.
+                </li>
+                <li>
+                  Tap <strong>Add to Home Screen</strong>.
+                </li>
+              </ol>
+            ) : (
+              <ol className="text-sm text-stone-700 dark:text-zinc-300 space-y-2 list-decimal list-inside">
+                <li>
+                  Open this page in <strong>Chrome</strong> and tap the <strong>&#8942;</strong> menu.
+                </li>
+                <li>
+                  Tap <strong>Install app</strong> or <strong>Add to Home screen</strong>.
+                </li>
+              </ol>
+            )}
+
+            {isPrivatePreviewUrl && (
+              <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 rounded-lg p-3 leading-relaxed">
+                Tip: If Android says &ldquo;Failed to download&rdquo; on a private preview link,
+                publish the app first and install from the public link.
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowGuide(false)}
+              className="w-full py-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-800 dark:text-zinc-200 text-sm font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+interface ShareAppButtonProps {
+  compact?: boolean;
+}
+
+export const ShareAppButton: React.FC<ShareAppButtonProps> = ({compact = false}) => {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isPrivatePreviewUrl = hostname.startsWith('ais-dev-') || hostname.startsWith('ais-pre-');
+  const shareMessage = `Assalamu Alaikum! Join the BUMSA Nagongera Campus Portal (Busitema University, Est. 2007) — member registration, Quran audio, Qibla compass, events & constitution: ${appUrl}`;
+
+  const handleShare = async () => {
+    if (!isPrivatePreviewUrl && navigator.share) {
+      try {
+        await navigator.share({
+          title: 'BUMSA Nagongera Campus App',
+          text: 'Busitema University Muslim Students Association — Nagongera Campus Portal',
+          url: appUrl,
+        });
+        return;
+      } catch {
+        // Fallback to modal
+      }
+    }
+    setOpen(true);
+  };
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(appUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={handleShare}
+        className={`inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-800 dark:text-zinc-100 font-medium transition-colors whitespace-nowrap shrink-0 ${
+          compact ? 'px-3 py-2 text-xs w-full' : 'px-4 py-2.5 text-sm'
+        }`}
+      >
+        <Share2 className="w-4 h-4 shrink-0" />
+        Share with Members
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                Share BUMSA Nagongera App
+              </h3>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 dark:hover:bg-zinc-800"
+                aria-label="Close share dialog"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {isPrivatePreviewUrl ? (
+              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-300 leading-relaxed">
+                <strong className="block text-red-900 dark:text-red-200 mb-1">
+                  Do Not Share This Private Preview Link With Students
+                </strong>
+                You are currently viewing a private workspace preview URL (<strong>{hostname}</strong>).
+                Other students will see <strong>403 Forbidden</strong> if they open it. Publish your
+                app first, then share the public published URL from the published page.
+              </div>
+            ) : (
+              <p className="text-sm text-stone-600 dark:text-zinc-300">
+                Share this portal link with Busitema University Muslim brothers and sisters so they
+                can register and install the app.
+              </p>
+            )}
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                readOnly
+                value={appUrl}
+                aria-label="Application URL"
+                className="flex-1 px-3 py-2 rounded-lg border border-stone-200 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-mono-tabular"
+              />
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="px-3.5 py-2 rounded-lg bg-[#14532D] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copied ? 'Copied' : 'Copy'}
+              </button>
+            </div>
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block w-full py-2.5 rounded-lg border border-[#14532D] text-[#14532D] dark:text-emerald-400 dark:border-emerald-600 text-center text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+            >
+              Share via WhatsApp Group
+            </a>
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+export const OfflineIndicator: React.FC = () => {
+  const isOnline = useOnlineStatus();
+  if (isOnline) return null;
+
+  return (
+    <div className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-medium text-white border border-amber-600">
+      <WifiOff className="w-3.5 h-3.5 shrink-0" />
+      <span>Offline Mode — App, Constitution, Prayer Times &amp; Saved Quran Ready</span>
+    </div>
+  );
+};

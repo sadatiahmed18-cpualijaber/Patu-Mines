@@ -1,0 +1,6 @@
+{
+  "name": "BUMSA Nagongera Campus",
+  "description": "Busitema University Muslim Students Association (Nagongera Campus) database management platform featuring member registration, events, donations, announcements, Holy Quran with 10 reciters, Islamic calendar, Qibla compass, leadership hierarchy, student accounts, and a secure admin dashboard.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
