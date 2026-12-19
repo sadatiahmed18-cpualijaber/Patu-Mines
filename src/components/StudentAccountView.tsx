@@ -8,7 +8,6 @@ import {
   Lock,
   LogOut,
   Mail,
-  ShieldCheck,
   Upload,
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE} from '../data/seedData';
@@ -226,14 +225,6 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
               confirmation by email, manage event RSVPs, and keep your digital BUMSA profile card.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('admin')}
-            className="px-4 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 self-start sm:self-auto"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-            Admin Login Console
-          </button>
         </div>
 
         <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7 space-y-6">
@@ -634,14 +625,6 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => onNavigate('admin')}
-            className="px-4 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap"
-          >
-            <ShieldCheck className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-            Switch to Admin Console
-          </button>
-          <button
-            type="button"
             onClick={onSignOut}
             className="px-4 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-medium text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 whitespace-nowrap"
           >
@@ -663,7 +646,7 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
                 </h2>
                 <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
                   Addressed to <span className="font-semibold">{latestEmail.recipientEmail}</span>{' '}
-                  · The Association Admin has also been notified of your registration.
+                  · BUMSA Nagongera Office has recorded your registration.
                 </p>
               </div>
             </div>
@@ -771,7 +754,7 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
                 ) : (
                   <span className="text-xs font-medium text-amber-700 dark:text-amber-400 inline-flex items-center gap-1">
                     <Lock className="w-3.5 h-3.5" />
-                    2/2 Edits Used · Contact Admin
+                    2/2 Edits Used · Contact BUMSA Office
                   </span>
                 )}
               </div>
@@ -1129,8 +1112,8 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
           {editsRemaining === 0 && (
             <div className="px-5 py-3.5 sm:px-7 border-t border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/60 text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
               You have used both allowed student edits (2/2). To make a 3rd edit or correction to
-              your account and BUMSA database record, please contact the Association Admin (
-              <span className="font-semibold">Ahmed Sadati</span>).
+              your account and BUMSA database record, please contact BUMSA Nagongera Office (
+              <span className="font-semibold">0754334215</span>).
             </div>
           )}
         </section>

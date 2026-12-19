@@ -180,15 +180,15 @@ export const IslamicCalendarEventsView: React.FC<IslamicCalendarEventsViewProps>
           </div>
         </div>
 
-        {/* Admin-Uploaded Islamic Calendar Events */}
+        {/* Additional Islamic Calendar Events */}
         <div className="lg:col-span-4 bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
           <div>
             <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-              Admin-Uploaded Islamic Calendar Events
+              Additional Islamic Calendar Events
             </h2>
             <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1 leading-relaxed">
               Only 4 recurring programs are fixed at Nagongera Campus. Additional Islamic calendar
-              events (Ramadan, Eid, Ashura, campus seminars) are uploaded by BUMSA Admins.
+              events (Ramadan, Eid, Ashura, campus seminars) are published by BUMSA Nagongera.
             </p>
           </div>
 
@@ -202,8 +202,7 @@ export const IslamicCalendarEventsView: React.FC<IslamicCalendarEventsViewProps>
                     No extra Islamic calendar events uploaded yet
                   </p>
                   <p>
-                    Admins can publish upcoming Islamic calendar dates and special assemblies from{' '}
-                    <span className="font-semibold">Admin Dashboard &rarr; Events</span>.
+                    Additional campus events and special assemblies will appear here once scheduled.
                   </p>
                 </div>
               );
@@ -236,7 +235,7 @@ export const IslamicCalendarEventsView: React.FC<IslamicCalendarEventsViewProps>
             </h2>
             <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
               Core Campus Programs (Daily 5 Prayers, Friday Sermons, Friday Night Town Darasa,
-              Weekly Sunday Darasa) &amp; Admin-Scheduled Events.
+              Weekly Sunday Darasa) &amp; Scheduled Campus Programs.
             </p>
           </div>
 

@@ -74,7 +74,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     if (grp.inviteUrl && grp.inviteUrl.trim()) {
       return grp.inviteUrl.trim();
     }
-    const digits = grp.adminPhone.replace(/\D/g, '') || '256756390118';
+    const digits = grp.adminPhone.replace(/\D/g, '') || '256754334215';
     return `https://wa.me/${digits}?text=${encodeURIComponent(`Assalamu Alaikum! Please add me to the "${grp.name}" WhatsApp group for BUMSA Nagongera.`)}`;
   };
 

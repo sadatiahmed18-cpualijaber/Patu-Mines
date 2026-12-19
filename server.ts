@@ -75,7 +75,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 17,
+      version: 18,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],
@@ -241,6 +241,38 @@ function normalizeServerSchedule(
   return {events: nextEvents, liveFeed: nextLiveFeed, changed};
 }
 
+function normalizeServerWhatsappAndFeed(
+  whatsappGroups: unknown[],
+  liveFeed: unknown[]
+): {whatsappGroups: unknown[]; liveFeed: unknown[]; changed: boolean} {
+  let changed = false;
+
+  const nextGroups = whatsappGroups.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const rec = item as Record<string, unknown>;
+    const rawPhone = typeof rec.adminPhone === 'string' ? rec.adminPhone : '';
+    const digits = rawPhone.replace(/\D/g, '');
+    if (!digits || digits === '256756390118' || digits === '0756390118') {
+      changed = true;
+      return {...rec, adminPhone: '256754334215'};
+    }
+    return rec;
+  });
+
+  const nextFeed = liveFeed.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const rec = item as Record<string, unknown>;
+    const postedBy = typeof rec.postedBy === 'string' ? rec.postedBy : '';
+    if (postedBy.toLowerCase().includes('admin')) {
+      changed = true;
+      return {...rec, postedBy: 'BUMSA Nagongera'};
+    }
+    return rec;
+  });
+
+  return {whatsappGroups: nextGroups, liveFeed: nextFeed, changed};
+}
+
 function loadEnvelope(): PersistedEnvelope {
   const existingFile = resolveReadableStateFile();
   if (existingFile) {
@@ -269,8 +301,20 @@ function loadEnvelope(): PersistedEnvelope {
           envelope.publicState.liveFeed = normSchedule.liveFeed;
           mutated = true;
         }
+        const waList = Array.isArray(envelope.publicState.whatsappGroups)
+          ? envelope.publicState.whatsappGroups
+          : [];
+        const normContactFeed = normalizeServerWhatsappAndFeed(
+          waList,
+          Array.isArray(envelope.publicState.liveFeed) ? envelope.publicState.liveFeed : []
+        );
+        if (normContactFeed.changed) {
+          envelope.publicState.whatsappGroups = normContactFeed.whatsappGroups;
+          envelope.publicState.liveFeed = normContactFeed.liveFeed;
+          mutated = true;
+        }
         if (mutated) {
-          envelope.publicState.version = Math.max(envelope.publicState.version || 0, 16);
+          envelope.publicState.version = Math.max(envelope.publicState.version || 0, 18);
           envelope.publicState.updatedAt = Date.now();
         }
         return envelope;
@@ -433,6 +477,13 @@ async function startServer() {
       ? incoming.liveFeed.slice(0, 500)
       : prev.liveFeed;
     const normalizedSchedule = normalizeServerSchedule(rawEvents, rawLiveFeed);
+    const rawGroups = Array.isArray(incoming.whatsappGroups)
+      ? incoming.whatsappGroups.slice(0, 100)
+      : prev.whatsappGroups;
+    const normalizedContactFeed = normalizeServerWhatsappAndFeed(
+      rawGroups,
+      normalizedSchedule.liveFeed
+    );
 
     const nextPublicState: ServerPublicState = {
       initialized: true,
@@ -453,10 +504,8 @@ async function startServer() {
       reminders: Array.isArray(incoming.reminders)
         ? incoming.reminders.slice(0, 500)
         : prev.reminders,
-      liveFeed: normalizedSchedule.liveFeed,
-      whatsappGroups: Array.isArray(incoming.whatsappGroups)
-        ? incoming.whatsappGroups.slice(0, 100)
-        : prev.whatsappGroups,
+      liveFeed: normalizedContactFeed.liveFeed,
+      whatsappGroups: normalizedContactFeed.whatsappGroups,
       donations: Array.isArray(incoming.donations)
         ? incoming.donations.slice(0, 1000)
         : prev.donations,

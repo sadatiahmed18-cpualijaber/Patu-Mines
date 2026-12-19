@@ -94,7 +94,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
 
     setFormMsg({
       type: 'success',
-      text: `Alhamdulillah! Registration received for ${result.member?.fullName} (${result.member?.regNumber}) with status "${result.member?.status}". Only the BUMSA Admin has been notified to review your record, and a confirmation notice has been prepared for ${result.member?.email}.`,
+      text: `Alhamdulillah! Registration received for ${result.member?.fullName} (${result.member?.regNumber}) with status "${result.member?.status}". BUMSA Nagongera Office has recorded your registration and prepared a confirmation notice for ${result.member?.email}.`,
     });
     if (result.welcomeEmail) {
       setDispatchedEmail(result.welcomeEmail);
@@ -116,7 +116,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
           </h1>
           <p className="text-sm text-stone-600 dark:text-zinc-300 mt-1">
             Apply for official membership in Busitema University Muslim Students Association
-            (Nagongera Campus). Member records are confidential and accessible only to the Admin.
+            (Nagongera Campus). Member records are kept strictly private and confidential.
           </p>
         </div>
         <div className="text-sm">
@@ -383,7 +383,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
           </form>
         </section>
 
-        {/* Privacy & Constitutional Membership Guide (Database Restricted to Admin) */}
+        {/* Privacy & Constitutional Membership Guide */}
         <aside className="lg:col-span-5 space-y-6">
           <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
             <div className="flex items-center gap-2.5">
@@ -392,7 +392,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               </div>
               <div>
                 <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                  Admin-Protected Member Database
+                  Member Privacy &amp; Confidentiality
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-zinc-400">
                   Member directory privacy &amp; notification policy
@@ -401,21 +401,20 @@ export const MembersView: React.FC<MembersViewProps> = ({
             </div>
             <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
               In accordance with member privacy and BUMSA Secretariat stewardship, full student
-              records, contacts, and registration directories are restricted exclusively to the
-              authorized BUMSA Association Admin. When you submit your form, only the Admin receives
-              the registration notification while your confirmation notice is prepared for your
-              registered email.
+              records, contacts, and registration directories are kept strictly confidential by the
+              BUMSA Nagongera Office. When you submit your form, your registration is recorded
+              securely and a confirmation notice is prepared for your registered email.
             </p>
-            <button
-              type="button"
-              onClick={onNavigateAdmin}
-              className="w-full py-2.5 px-4 rounded-lg border border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold inline-flex items-center justify-center gap-2"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-              {isAdminAuthenticated
-                ? 'Open Member Database in Admin Console'
-                : 'Admin Login to View Database'}
-            </button>
+            {isAdminAuthenticated && (
+              <button
+                type="button"
+                onClick={onNavigateAdmin}
+                className="w-full py-2.5 px-4 rounded-lg border border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
+                Open Member Database
+              </button>
+            )}
           </div>
 
           <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3">

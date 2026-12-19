@@ -17,6 +17,9 @@ export const BUMSA_LOGO_IMAGE = '/assets/aistudio/IMG-20261013-WA0000_2f1ed82e.j
 export const BUMSA_CONSTITUTION_PDF = '/assets/aistudio/BUMSA_CONSTITUTION_corrected__1__6c5a46ab.pdf';
 export const HERO_MOSQUE_IMAGE = '/assets/aistudio/IMG-20261217-WA0007_3342c1ff.jpg';
 export const QURAN_BANNER_IMAGE = '/src/assets/images/quran_calligraphy_banner_1797431116747.jpg';
+export const BUMSA_OFFICIAL_PHONE_LOCAL = '0754334215';
+export const BUMSA_OFFICIAL_PHONE_DISPLAY = '+256 754 334 215';
+export const BUMSA_OFFICIAL_WHATSAPP_DIGITS = '256754334215';
 
 export const INITIAL_LEADERS: LeaderProfile[] = [
   {
@@ -1165,7 +1168,7 @@ export const INITIAL_LIVE_FEED: LiveFeedItem[] = [
     category: "Jumu'ah Live",
     isLiveNow: true,
     postedAt: '2026-12-16 09:30 EAT',
-    postedBy: 'Ahmed Sadati (Primary Admin)',
+    postedBy: 'BUMSA Nagongera',
   },
   {
     id: 'feed-2',
@@ -1175,7 +1178,7 @@ export const INITIAL_LIVE_FEED: LiveFeedItem[] = [
     category: 'Campus Update',
     isLiveNow: false,
     postedAt: '2026-12-15 18:15 EAT',
-    postedBy: 'Ahmed Sadati (Primary Admin)',
+    postedBy: 'BUMSA Nagongera',
   },
 ];
 
@@ -1187,7 +1190,7 @@ export const INITIAL_WHATSAPP_GROUPS: WhatsappGroup[] = [
     description:
       'Official WhatsApp group for all Muslim students at Busitema University Nagongera Campus — daily five prayers, Friday sermons, Friday night & Sunday darasas, and campus notices.',
     inviteUrl: '',
-    adminPhone: '256756390118',
+    adminPhone: '256754334215',
   },
   {
     id: 'wa-general',
@@ -1196,7 +1199,7 @@ export const INITIAL_WHATSAPP_GROUPS: WhatsappGroup[] = [
     description:
       'Official university-wide BUMSA WhatsApp group uniting Muslim students across all Busitema University campuses (Main Campus, Nagongera, Arapai, Mbale, Namasagali & Pallisa).',
     inviteUrl: '',
-    adminPhone: '256756390118',
+    adminPhone: '256754334215',
   },
 ];
 

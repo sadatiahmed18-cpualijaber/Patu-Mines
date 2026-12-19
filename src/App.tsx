@@ -43,6 +43,31 @@ export default function App() {
   const unreadAdminNotifs = store.db.adminNotifications.filter((n) => !n.read).length;
 
   useEffect(() => {
+    const checkPrivateAdminTrigger = () => {
+      const hash = window.location.hash.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
+      if (hash === '#admin' || params.get('admin') === '1') {
+        setActiveSection('admin');
+      }
+    };
+    checkPrivateAdminTrigger();
+    window.addEventListener('hashchange', checkPrivateAdminTrigger);
+
+    const handleAdminShortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setActiveSection('admin');
+      }
+    };
+    window.addEventListener('keydown', handleAdminShortcut);
+
+    return () => {
+      window.removeEventListener('hashchange', checkPrivateAdminTrigger);
+      window.removeEventListener('keydown', handleAdminShortcut);
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
     try {
       localStorage.setItem('bumsa_theme', darkMode ? 'dark' : 'light');

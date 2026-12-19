@@ -103,6 +103,24 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const logoTapCountRef = React.useRef(0);
+  const logoTapTimerRef = React.useRef<number | null>(null);
+
+  const handleLogoClick = () => {
+    handleNav('overview');
+    logoTapCountRef.current += 1;
+    if (logoTapTimerRef.current) {
+      window.clearTimeout(logoTapTimerRef.current);
+    }
+    if (logoTapCountRef.current >= 5) {
+      logoTapCountRef.current = 0;
+      onNavigate('admin');
+      return;
+    }
+    logoTapTimerRef.current = window.setTimeout(() => {
+      logoTapCountRef.current = 0;
+    }, 2200);
+  };
 
   const handleNav = (section: NavSection) => {
     onNavigate(section);
@@ -129,7 +147,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <div className="h-16 px-5 flex items-center justify-between border-b border-stone-200 dark:border-zinc-800">
           <button
             type="button"
-            onClick={() => handleNav('overview')}
+            onClick={handleLogoClick}
             className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D] rounded min-w-0"
           >
             <img
@@ -153,13 +171,20 @@ export const AppShell: React.FC<AppShellProps> = ({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6" aria-label="Primary Navigation">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.map((group) => {
+            const visibleItems = group.items.filter(
+              (item) => item.id !== 'admin' || isAdminAuthenticated
+            );
+            if (visibleItems.length === 0) return null;
+            return (
             <div key={group.label}>
               <p className="px-3 mb-2 text-[11px] font-semibold tracking-wider text-stone-400 dark:text-zinc-500 uppercase">
-                {group.label}
+                {group.label === 'Accounts & Governance' && !isAdminAuthenticated
+                  ? 'My Account'
+                  : group.label}
               </p>
               <div className="space-y-1">
-                {group.items.map((item) => {
+                {visibleItems.map((item) => {
                   const Icon = item.icon;
                   const active = activeSection === item.id;
                   return (
@@ -185,7 +210,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                 })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <div className="p-4 border-t border-stone-200 dark:border-zinc-800 space-y-2.5">
@@ -285,20 +311,16 @@ export const AppShell: React.FC<AppShellProps> = ({
                 {currentUser ? `${currentUser.fullName.split(' ')[0]} Account` : 'Student Sign In'}
               </span>
             </button>
-            <button
-              type="button"
-              onClick={() => handleNav('admin')}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border ${
-                isAdminAuthenticated
-                  ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                  : 'border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">
-                {isAdminAuthenticated ? 'Admin Active' : 'Admin Login'}
-              </span>
-            </button>
+            {isAdminAuthenticated && (
+              <button
+                type="button"
+                onClick={() => handleNav('admin')}
+                className="px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border border-[#14532D] bg-emerald-50 text-[#14532D] dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Admin Active</span>
+              </button>
+            )}
           </div>
         </header>
 

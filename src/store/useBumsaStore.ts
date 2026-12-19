@@ -47,7 +47,7 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
-const CURRENT_SCHEMA_VERSION = 17;
+const CURRENT_SCHEMA_VERSION = 18;
 const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
 const DEFAULT_PRIMARY_ADMIN_EMAIL = 'sadatiahmed18@gmail.com';
 const DEFAULT_PRIMARY_ADMIN_NAME = 'Ahmed Sadati';
@@ -191,6 +191,32 @@ function normalizeScheduleCorrections(
   });
 
   return {events: nextEvents, liveFeed: nextLiveFeed, changed};
+}
+
+function normalizeWhatsappAndFeedAttribution(
+  whatsappGroups: WhatsappGroup[],
+  liveFeed: LiveFeedItem[]
+): {whatsappGroups: WhatsappGroup[]; liveFeed: LiveFeedItem[]; changed: boolean} {
+  let changed = false;
+
+  const nextGroups = whatsappGroups.map((grp) => {
+    const digits = (grp.adminPhone ?? '').replace(/\D/g, '');
+    if (!digits || digits === '256756390118' || digits === '0756390118') {
+      changed = true;
+      return {...grp, adminPhone: '256754334215'};
+    }
+    return grp;
+  });
+
+  const nextFeed = liveFeed.map((item) => {
+    if ((item.postedBy ?? '').toLowerCase().includes('admin')) {
+      changed = true;
+      return {...item, postedBy: 'BUMSA Nagongera'};
+    }
+    return item;
+  });
+
+  return {whatsappGroups: nextGroups, liveFeed: nextFeed, changed};
 }
 
 const STALE_SEED_ANNOUNCEMENT_AUTHORS = new Set([
@@ -737,6 +763,10 @@ function loadDatabase(): BumsaDatabaseState {
       migratedEvents,
       migratedLiveFeed
     );
+    const normalizedContactAndFeed = normalizeWhatsappAndFeedAttribution(
+      migratedGroups,
+      normalizedSchedule.liveFeed
+    );
 
     return {
       schemaVersion: CURRENT_SCHEMA_VERSION,
@@ -752,8 +782,8 @@ function loadDatabase(): BumsaDatabaseState {
       leaders: progressedLeaders,
       currentLeadershipTerm: effectiveTerm,
       accounts: reconciled.accounts,
-      liveFeed: normalizedSchedule.liveFeed,
-      whatsappGroups: migratedGroups,
+      liveFeed: normalizedContactAndFeed.liveFeed,
+      whatsappGroups: normalizedContactAndFeed.whatsappGroups,
       adminNotifications: Array.isArray(parsed.adminNotifications)
         ? parsed.adminNotifications
         : defaults.adminNotifications,
@@ -846,7 +876,7 @@ function buildWelcomeEmailRecord(
     `Registered Email: ${recipientEmail}`,
     `Timestamp: ${sentAt}`,
     '',
-    'Our Association Admin has been notified and will review/verify your membership details shortly. You may now access the Holy Quran audio library (online & offline), Qibla direction, Islamic calendar, Live Campus Feed, and BUMSA WhatsApp community groups in the portal.',
+    'BUMSA Nagongera Office has recorded your registration and will review your membership details shortly. You may now access the Holy Quran audio library (online & offline), Qibla direction, Islamic calendar, Live Campus Feed, and BUMSA WhatsApp community groups (0754334215) in the portal.',
     '',
     'JazakAllahu Khayran,',
     'BUMSA Nagongera Campus Administration',
@@ -1025,11 +1055,16 @@ export function useBumsaStore() {
           prev.currentLeadershipTerm
         );
         const normalizedSched = normalizeScheduleCorrections(prev.events, prev.liveFeed);
+        const normalizedContactFeed = normalizeWhatsappAndFeedAttribution(
+          prev.whatsappGroups,
+          normalizedSched.liveFeed
+        );
         const normalizedAnn = normalizeSeededAnnouncements(prev.announcements);
         if (
           !normalized.changed &&
           !progressed.changed &&
           !normalizedSched.changed &&
+          !normalizedContactFeed.changed &&
           !normalizedAnn.changed
         ) {
           return prev;
@@ -1039,7 +1074,8 @@ export function useBumsaStore() {
           ...prev,
           leaders: progressed.leaders,
           events: normalizedSched.events,
-          liveFeed: normalizedSched.liveFeed,
+          liveFeed: normalizedContactFeed.liveFeed,
+          whatsappGroups: normalizedContactFeed.whatsappGroups,
           announcements: normalizedAnn.announcements,
         };
       });
@@ -1175,6 +1211,14 @@ export function useBumsaStore() {
             rawIncomingAnnouncements
           ).announcements;
 
+          const rawIncomingGroups = Array.isArray(remote.whatsappGroups)
+            ? (remote.whatsappGroups as WhatsappGroup[])
+            : prev.whatsappGroups;
+          const normalizedIncomingContactFeed = normalizeWhatsappAndFeedAttribution(
+            rawIncomingGroups,
+            normalizedIncomingSchedule.liveFeed
+          );
+
           const nextPublicState: Omit<ServerPublicState, 'initialized' | 'updatedAt'> = {
             version: prev.schemaVersion,
             currentLeadershipTerm: nextTerm,
@@ -1184,10 +1228,8 @@ export function useBumsaStore() {
             reminders: Array.isArray(remote.reminders)
               ? (remote.reminders as DailyReminder[])
               : prev.reminders,
-            liveFeed: normalizedIncomingSchedule.liveFeed,
-            whatsappGroups: Array.isArray(remote.whatsappGroups)
-              ? (remote.whatsappGroups as WhatsappGroup[])
-              : prev.whatsappGroups,
+            liveFeed: normalizedIncomingContactFeed.liveFeed,
+            whatsappGroups: normalizedIncomingContactFeed.whatsappGroups,
             donations: Array.isArray(remote.donations)
               ? (remote.donations as Donation[])
               : prev.donations,
@@ -1522,7 +1564,7 @@ export function useBumsaStore() {
         return {
           ok: false,
           error:
-            'You have reached the 2-time limit for student self-edits. For a 3rd edit, please contact the Association Admin (Ahmed Sadati) to update your record in the database.',
+            'You have reached the 2-time limit for student self-edits. For a 3rd edit, please contact BUMSA Nagongera Office (0754334215) to update your record.',
         };
       }
 
@@ -2946,9 +2988,45 @@ export function useBumsaStore() {
         date: new Date().toISOString().slice(0, 10),
         verified: donationInput.verified ?? false,
       };
+      const sentAt = formatEatTimestamp();
+      const donorEmail =
+        created.donorContact && created.donorContact.includes('@')
+          ? created.donorContact.trim().toLowerCase()
+          : '';
+      const confirmationEmail: EmailNotificationRecord | null = donorEmail
+        ? {
+            id: makeId('email'),
+            recipientEmail: donorEmail,
+            recipientName: created.isAnonymous ? 'Generous Donor' : created.donorName,
+            subject: `BUMSA Nagongera Payment Received — ${created.receiptCode}`,
+            body: [
+              `Assalamu Alaikum ${created.isAnonymous ? 'Dear Donor' : created.donorName},`,
+              '',
+              'JazakAllahu Khayran! BUMSA Nagongera has received your contribution notice.',
+              '',
+              `Receipt Code: ${created.receiptCode}`,
+              `Amount: UGX ${created.amountUgx.toLocaleString()}`,
+              `Category: ${created.category}`,
+              `Payment Method: ${created.method}`,
+              `Reference: ${created.reference || 'Pending Confirmation'}`,
+              `Date: ${created.date}`,
+              `Official Payment & WhatsApp Line: 0754334215 (+256 754 334 215)`,
+              `Recorded: ${sentAt}`,
+              '',
+              'May Allah reward your generosity abundantly. For instant receipt confirmation on WhatsApp, message 0754334215.',
+              '',
+              'BUMSA Nagongera Campus Treasury',
+            ].join('\n'),
+            sentAt,
+          }
+        : null;
+
       setDb((prev) => ({
         ...prev,
         donations: [created, ...prev.donations],
+        emailNotifications: confirmationEmail
+          ? [confirmationEmail, ...prev.emailNotifications]
+          : prev.emailNotifications,
         auditLogs: appendLog(
           prev,
           created.isAnonymous ? 'Anonymous Donor' : created.donorName,

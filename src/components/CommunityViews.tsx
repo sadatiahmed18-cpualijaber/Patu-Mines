@@ -85,7 +85,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
     if (grp.inviteUrl && grp.inviteUrl.trim()) {
       return grp.inviteUrl.trim();
     }
-    const digits = grp.adminPhone.replace(/\D/g, '') || '256756390118';
+    const digits = grp.adminPhone.replace(/\D/g, '') || '256754334215';
     const message = `Assalamu Alaikum! Please add me to the "${grp.name}" WhatsApp group for BUMSA Nagongera Campus.`;
     return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
   };
@@ -97,8 +97,8 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
           Live Feed, WhatsApp Groups &amp; Notices
         </h1>
         <p className="text-sm text-stone-600 dark:text-zinc-300 mt-1">
-          Real-time campus updates published by the BUMSA Admin, direct connections to all BUMSA
-          Nagongera WhatsApp groups, official announcements, and daily Islamic reminders.
+          Latest campus uploads and updates, direct connections to all BUMSA Nagongera WhatsApp
+          groups, official announcements, and daily Islamic reminders.
         </p>
       </div>
 
@@ -239,7 +239,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                 />
 
                 <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
-                  <span>Posted by {item.postedBy}</span>
+                  <span>BUMSA Nagongera</span>
                   {mediaLink && (
                     <a
                       href={mediaLink}
@@ -854,7 +854,7 @@ export const LeadershipHierarchyView: React.FC<LeadershipHierarchyProps> = ({
           <p className="text-sm text-stone-600 dark:text-zinc-300 max-w-xl mx-auto leading-relaxed">
             {isSearchingYear
               ? `There are no archived leadership hierarchy records matching academic year "${yearSearchInput.trim()}" yet.`
-              : 'All BUMSA Nagongera Campus executive posts, office bearers, and portraits are uploaded directly by the Association Admin. Check back shortly once the current term hierarchy has been published.'}
+              : 'BUMSA Nagongera Campus executive posts, office bearers, and portraits are published here. Check back shortly once the current term hierarchy is updated.'}
           </p>
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
             {isSearchingYear && (

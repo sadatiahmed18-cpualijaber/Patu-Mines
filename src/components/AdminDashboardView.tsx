@@ -340,7 +340,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   >({});
   const [waNewName, setWaNewName] = useState('');
   const [waNewAudience, setWaNewAudience] = useState<WhatsappGroupAudience>('All Members');
-  const [waNewPhone, setWaNewPhone] = useState('256756390118');
+  const [waNewPhone, setWaNewPhone] = useState('256754334215');
   const [waNewUrl, setWaNewUrl] = useState('');
   const [waNewDesc, setWaNewDesc] = useState('');
 
@@ -2036,7 +2036,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 onAddWhatsappGroup({
                   name: waNewName.trim(),
                   audience: waNewAudience,
-                  adminPhone: waNewPhone.replace(/\D/g, '') || '256756390118',
+                  adminPhone: waNewPhone.replace(/\D/g, '') || '256754334215',
                   inviteUrl: waNewUrl.trim(),
                   description:
                     waNewDesc.trim() ||
@@ -2266,8 +2266,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   title: annTitle.trim(),
                   body: annBody.trim(),
                   category: annCat,
-                  authorName: leadAuthor ? leadAuthor.fullName : adminSession.fullName,
-                  authorRole: leadAuthor ? leadAuthor.title : 'Association Admin',
+                  authorName: leadAuthor ? leadAuthor.fullName : 'BUMSA Nagongera',
+                  authorRole: leadAuthor ? leadAuthor.title : 'BUMSA Nagongera Office',
                   leadershipTerm: db.currentLeadershipTerm,
                   concernedLeaderIds:
                     annLeaderIds.length > 0 ? annLeaderIds : undefined,
