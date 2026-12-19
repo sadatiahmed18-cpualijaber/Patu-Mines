@@ -6,6 +6,7 @@ import {
   Compass,
   HandCoins,
   LayoutDashboard,
+  Lock,
   Megaphone,
   Menu,
   Moon,
@@ -228,10 +229,23 @@ export const AppShell: React.FC<AppShellProps> = ({
               {darkMode ? 'Light Appearance' : 'Dark Appearance'}
             </span>
           </button>
-          <p className="text-[11px] leading-relaxed text-stone-500 dark:text-zinc-400 px-1">
-            Busitema University · Est. 2007
-            {isAdminAuthenticated ? ' · Admin Active' : ''}
-          </p>
+          <div className="px-1 pt-0.5 space-y-1.5">
+            <p className="text-[11px] leading-relaxed text-stone-500 dark:text-zinc-400">
+              Busitema University · Est. 2007
+              {isAdminAuthenticated ? ' · Admin Active' : ''}
+            </p>
+            {!isAdminAuthenticated && (
+              <button
+                type="button"
+                onClick={() => handleNav('admin')}
+                className="text-[11px] font-medium text-stone-500 hover:text-[#14532D] dark:text-zinc-400 dark:hover:text-emerald-400 inline-flex items-center gap-1.5 transition-colors"
+                aria-label="Admin Sign In"
+              >
+                <Lock className="w-3 h-3" />
+                <span>Admin Sign In</span>
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
@@ -327,6 +341,23 @@ export const AppShell: React.FC<AppShellProps> = ({
         <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-8 py-8">
           {children}
         </main>
+
+        <footer className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pb-8 pt-4 border-t border-stone-200/80 dark:border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-zinc-400">
+          <p>
+            BUMSA Nagongera Campus · Busitema University · Official line:{' '}
+            <span className="font-mono-tabular font-medium">0754334215</span>
+          </p>
+          {!isAdminAuthenticated && (
+            <button
+              type="button"
+              onClick={() => handleNav('admin')}
+              className="self-start sm:self-auto inline-flex items-center gap-1 text-stone-500 hover:text-[#14532D] dark:text-zinc-400 dark:hover:text-emerald-400 font-medium transition-colors"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Admin Sign In</span>
+            </button>
+          )}
+        </footer>
       </div>
 
       <OfflineIndicator />

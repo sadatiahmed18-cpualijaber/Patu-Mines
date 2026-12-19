@@ -421,11 +421,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <ShieldCheck className="w-5 h-5" />
           </div>
           <h1 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
-            BUMSA Admin Login
+            Admin-Only Sign In
           </h1>
           <p className="text-sm text-stone-600 dark:text-zinc-300">
-            Enter your authorized Admin email and 5-digit passcode to open the BUMSA Nagongera
-            database, registration alerts, and publishing controls.
+            Authorized administrators only. Enter your Admin email and 5-digit passcode to access
+            admin services, publish updates, and upload events, photos, videos, and announcements.
           </p>
         </div>
 
