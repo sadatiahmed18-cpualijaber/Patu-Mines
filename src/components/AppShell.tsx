@@ -306,11 +306,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
           </nav>
 
-          <div className="shrink-0 flex items-center gap-2">
+          <div className="shrink-0 flex items-center gap-1.5 sm:gap-2">
             <button
               type="button"
               onClick={() => handleNav('account')}
-              className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2"
+              className="px-2.5 sm:px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] dark:bg-emerald-700 dark:hover:bg-emerald-600 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 sm:gap-2"
             >
               {currentUser?.photoDataUrl && (
                 <img
@@ -320,7 +320,10 @@ export const AppShell: React.FC<AppShellProps> = ({
                   className="w-5 h-5 rounded-full object-cover border border-white/40"
                 />
               )}
-              <span>
+              <span className="sm:hidden">
+                {currentUser ? currentUser.fullName.split(' ')[0] : 'Student'}
+              </span>
+              <span className="hidden sm:inline">
                 {currentUser ? `${currentUser.fullName.split(' ')[0]} Account` : 'Student Sign In'}
               </span>
             </button>
@@ -328,9 +331,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={() => handleNav('admin')}
-                className="px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border border-[#14532D] bg-emerald-50 text-[#14532D] dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                className="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border border-[#14532D] bg-emerald-50 text-[#14532D] dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
+                <span className="sm:hidden">Admin</span>
                 <span className="hidden sm:inline">Admin Active</span>
               </button>
             ) : (
@@ -342,6 +346,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border border-stone-300 bg-white text-stone-700 hover:border-[#14532D] hover:text-[#14532D] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-600 dark:hover:text-emerald-400"
               >
                 <Lock className="w-3.5 h-3.5" />
+                <span className="sm:hidden">Admin</span>
                 <span className="hidden sm:inline">Admin Login</span>
               </button>
             )}
