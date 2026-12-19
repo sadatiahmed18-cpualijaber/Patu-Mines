@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
@@ -9,8 +10,39 @@ const IS_PROD =
   (process.env.NODE_ENV !== 'development' && HAS_DIST_BUILD);
 
 const DATA_DIR = path.resolve(process.cwd(), '.bumsa-data');
+const PRIMARY_MEDIA_DIR = path.join(DATA_DIR, 'media');
+const FALLBACK_MEDIA_DIR = '/tmp/bumsa-media';
 const PRIMARY_STATE_FILE = path.join(DATA_DIR, 'shared-state.json');
 const FALLBACK_STATE_FILE = '/tmp/bumsa-shared-state.json';
+
+const ALLOWED_VIDEO_TYPES: Record<string, {ext: string; mime: string}> = {
+  'video/mp4': {ext: 'mp4', mime: 'video/mp4'},
+  'video/webm': {ext: 'webm', mime: 'video/webm'},
+  'video/quicktime': {ext: 'mov', mime: 'video/quicktime'},
+};
+
+function resolveWritableMediaDir(): string | null {
+  for (const dir of [PRIMARY_MEDIA_DIR, FALLBACK_MEDIA_DIR]) {
+    try {
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, {recursive: true});
+      }
+      return dir;
+    } catch {
+      // Try fallback
+    }
+  }
+  return null;
+}
+
+function resolveReadableMediaFile(fileName: string): string | null {
+  if (!/^[a-f0-9]{24}\.(mp4|webm|mov)$/.test(fileName)) return null;
+  for (const dir of [PRIMARY_MEDIA_DIR, FALLBACK_MEDIA_DIR]) {
+    const candidate = path.join(dir, fileName);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
 
 interface ServerPublicState {
   initialized: boolean;
@@ -43,7 +75,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 14,
+      version: 16,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],
@@ -110,6 +142,105 @@ function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; change
   return {leaders: next, changed};
 }
 
+function normalizeServerSchedule(
+  events: unknown[],
+  liveFeed: unknown[]
+): {events: unknown[]; liveFeed: unknown[]; changed: boolean} {
+  let changed = false;
+
+  const nextEvents = events.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    const title = typeof rec.title === 'string' ? rec.title : '';
+    const titleLower = title.toLowerCase();
+    const startTime = typeof rec.startTime === 'string' ? rec.startTime : '';
+    const endTime = typeof rec.endTime === 'string' ? rec.endTime : '';
+    const venue = typeof rec.venue === 'string' ? rec.venue : '';
+
+    if (
+      (id === 'evt-3' || titleLower.includes('friday night darasa')) &&
+      (startTime === '19:45' ||
+        endTime === '21:15' ||
+        !venue.toLowerCase().includes('masajid noor'))
+    ) {
+      changed = true;
+      return {
+        ...rec,
+        title: 'Friday Night Darasa at Masajid Noor (TC Mosque, Nagongera)',
+        startTime: '19:20',
+        endTime: '20:10',
+        venue: 'Masajid Noor (TC Mosque, Nagongera Town Council)',
+        description:
+          "Weekly Friday night Darasa held at Masajid Noor, the Town Council mosque in Nagongera, from 7:20 PM to 8:10 PM, converging all Muslims in BUMSA and all Muslims of Nagongera Town Council, led by the Da'wah Department.",
+      };
+    }
+
+    if (
+      (id === 'evt-4' || titleLower.includes('weekly sunday darasa')) &&
+      (startTime === '16:00' || endTime === '17:45')
+    ) {
+      changed = true;
+      return {
+        ...rec,
+        startTime: '08:50',
+        endTime: '12:00',
+        description:
+          "Weekly Sunday Islamic Darasa and Quran/Fiqh study circle from 8:50 AM until noon (12:00 PM), led by the BUMSA Nagongera Da'wah Department.",
+      };
+    }
+
+    return rec;
+  });
+
+  const nextLiveFeed = liveFeed.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    const title = typeof rec.title === 'string' ? rec.title : '';
+    const message = typeof rec.message === 'string' ? rec.message : '';
+    const titleLower = title.toLowerCase();
+    const msgLower = message.toLowerCase();
+
+    if (
+      id === 'feed-1' ||
+      (titleLower.includes('friday night') && !msgLower.includes('masajid noor'))
+    ) {
+      if (
+        !msgLower.includes('masajid noor') ||
+        !msgLower.includes('7:20 pm') ||
+        !msgLower.includes('8:10 pm')
+      ) {
+        changed = true;
+        return {
+          ...rec,
+          title: 'Friday Sermons & Friday Night Darasa at Masajid Noor — Nagongera',
+          message:
+            'Assalamu Alaikum! Join the Campus Mosque daily for the five congregational prayers, Friday Sermons (1:00 PM), and Friday Night Darasa at Masajid Noor (the TC Mosque in Nagongera) from 7:20 PM to 8:10 PM, converging all BUMSA and Town Muslims.',
+        };
+      }
+    }
+
+    if (
+      id === 'feed-2' ||
+      (titleLower.includes('sunday darasa') && msgLower.includes('4:00 pm'))
+    ) {
+      if (msgLower.includes('4:00 pm') || !msgLower.includes('8:50 am')) {
+        changed = true;
+        return {
+          ...rec,
+          message:
+            "Every Sunday from 8:50 AM till noon (12:00 PM EAT), join the Da'wah Department at Nagongera Campus Mosque for weekly Tafsir, Fiqh, and Quran revision.",
+        };
+      }
+    }
+
+    return rec;
+  });
+
+  return {events: nextEvents, liveFeed: nextLiveFeed, changed};
+}
+
 function loadEnvelope(): PersistedEnvelope {
   const existingFile = resolveReadableStateFile();
   if (existingFile) {
@@ -118,13 +249,29 @@ function loadEnvelope(): PersistedEnvelope {
       const parsed = JSON.parse(raw) as Partial<PersistedEnvelope>;
       if (parsed?.publicState && parsed?.adminConfig) {
         const envelope = parsed as PersistedEnvelope;
+        let mutated = false;
         if (Array.isArray(envelope.publicState.leaders)) {
           const normalized = normalizeServerLeaders(envelope.publicState.leaders);
           if (normalized.changed) {
             envelope.publicState.leaders = normalized.leaders;
-            envelope.publicState.version = Math.max(envelope.publicState.version || 0, 14);
-            envelope.publicState.updatedAt = Date.now();
+            mutated = true;
           }
+        }
+        const evList = Array.isArray(envelope.publicState.events)
+          ? envelope.publicState.events
+          : [];
+        const feedList = Array.isArray(envelope.publicState.liveFeed)
+          ? envelope.publicState.liveFeed
+          : [];
+        const normSchedule = normalizeServerSchedule(evList, feedList);
+        if (normSchedule.changed) {
+          envelope.publicState.events = normSchedule.events;
+          envelope.publicState.liveFeed = normSchedule.liveFeed;
+          mutated = true;
+        }
+        if (mutated) {
+          envelope.publicState.version = Math.max(envelope.publicState.version || 0, 16);
+          envelope.publicState.updatedAt = Date.now();
         }
         return envelope;
       }
@@ -181,7 +328,70 @@ function isAuthorizedAdmin(
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
-  app.use(express.json({limit: '16mb'}));
+  app.use(express.json({limit: '32mb'}));
+
+  app.post('/api/media', (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+      mimeType?: unknown;
+      dataUrl?: unknown;
+    };
+
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Unauthorized admin credentials.'});
+      return;
+    }
+
+    const mimeType = typeof body?.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+    const allowed = ALLOWED_VIDEO_TYPES[mimeType];
+    if (!allowed) {
+      res.status(400).json({ok: false, error: 'Unsupported video format. Use MP4, WebM, or MOV.'});
+      return;
+    }
+
+    const rawDataUrl = typeof body?.dataUrl === 'string' ? body.dataUrl : '';
+    const commaIdx = rawDataUrl.indexOf(',');
+    if (commaIdx < 0 || !rawDataUrl.slice(0, commaIdx).includes('base64')) {
+      res.status(400).json({ok: false, error: 'Invalid video upload payload.'});
+      return;
+    }
+
+    const buffer = Buffer.from(rawDataUrl.slice(commaIdx + 1), 'base64');
+    if (buffer.length === 0) {
+      res.status(400).json({ok: false, error: 'Empty video file.'});
+      return;
+    }
+    if (buffer.length > 15 * 1024 * 1024) {
+      res.status(413).json({ok: false, error: 'Video exceeds the 15 MB upload limit.'});
+      return;
+    }
+
+    const mediaDir = resolveWritableMediaDir();
+    if (!mediaDir) {
+      res.status(500).json({ok: false, error: 'Server storage unavailable for video upload.'});
+      return;
+    }
+
+    const fileName = `${crypto.randomBytes(12).toString('hex')}.${allowed.ext}`;
+    try {
+      fs.writeFileSync(path.join(mediaDir, fileName), buffer);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ok: true, url: `/api/media/${fileName}`, size: buffer.length});
+    } catch {
+      res.status(500).json({ok: false, error: 'Could not save video file on server.'});
+    }
+  });
+
+  app.get('/api/media/:fileName', (req, res) => {
+    const fileName = req.params.fileName || '';
+    const filePath = resolveReadableMediaFile(fileName);
+    if (!filePath) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.sendFile(filePath);
+  });
 
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -216,6 +426,14 @@ async function startServer() {
 
     const nextUpdatedAt = Date.now();
     const prev = stateEnvelope.publicState;
+    const rawEvents = Array.isArray(incoming.events)
+      ? incoming.events.slice(0, 500)
+      : prev.events;
+    const rawLiveFeed = Array.isArray(incoming.liveFeed)
+      ? incoming.liveFeed.slice(0, 500)
+      : prev.liveFeed;
+    const normalizedSchedule = normalizeServerSchedule(rawEvents, rawLiveFeed);
+
     const nextPublicState: ServerPublicState = {
       initialized: true,
       version: typeof incoming.version === 'number' ? incoming.version : prev.version,
@@ -228,14 +446,14 @@ async function startServer() {
       leaders: Array.isArray(incoming.leaders)
         ? normalizeServerLeaders(incoming.leaders.slice(0, 500)).leaders
         : prev.leaders,
-      events: Array.isArray(incoming.events) ? incoming.events.slice(0, 500) : prev.events,
+      events: normalizedSchedule.events,
       announcements: Array.isArray(incoming.announcements)
         ? incoming.announcements.slice(0, 500)
         : prev.announcements,
       reminders: Array.isArray(incoming.reminders)
         ? incoming.reminders.slice(0, 500)
         : prev.reminders,
-      liveFeed: Array.isArray(incoming.liveFeed) ? incoming.liveFeed.slice(0, 500) : prev.liveFeed,
+      liveFeed: normalizedSchedule.liveFeed,
       whatsappGroups: Array.isArray(incoming.whatsappGroups)
         ? incoming.whatsappGroups.slice(0, 100)
         : prev.whatsappGroups,

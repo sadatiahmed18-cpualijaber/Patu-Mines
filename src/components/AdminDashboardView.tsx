@@ -27,6 +27,8 @@ import {
   Trash2,
   Upload,
   UserPlus,
+  Video,
+  X,
 } from 'lucide-react';
 import {
   BUMSA_CONSTITUTION_PDF,
@@ -55,6 +57,7 @@ import {
   WhatsappGroupAudience,
 } from '../types/bumsa';
 import {readAndResizeImageFile} from '../utils/imageResize';
+import {getFeedPhotos} from '../utils/mediaHelpers';
 
 interface AdminDashboardViewProps {
   db: BumsaDatabaseState;
@@ -72,6 +75,8 @@ interface AdminDashboardViewProps {
     regNumber?: string;
     memberId?: string;
     accountId?: string;
+    leaderId?: string;
+    leaderTitle?: string;
     customPasscode?: string;
   }) => {ok: boolean; error?: string; record?: DelegatedAdminRecord};
   onRegenerateDelegatedPasscode: (
@@ -131,8 +136,20 @@ interface AdminDashboardViewProps {
   onAddLiveFeed: (payload: Omit<LiveFeedItem, 'id' | 'postedAt' | 'postedBy'>) => void;
   onUpdateLiveFeed: (
     feedId: string,
-    patch: {title?: string; message?: string; imageDataUrl?: string | null}
+    patch: {
+      title?: string;
+      category?: LiveFeedCategory;
+      message?: string;
+      eventVenue?: string | null;
+      eventTime?: string | null;
+      streamUrl?: string | null;
+      videoUrl?: string | null;
+      videoDataUrl?: string | null;
+      imageDataUrl?: string | null;
+      photoGallery?: string[] | null;
+    }
   ) => void;
+  onUploadLiveFeedVideo: (file: File) => Promise<{ok: boolean; url?: string; error?: string}>;
   onToggleLiveFeed: (id: string) => void;
   onDeleteLiveFeed: (id: string) => void;
   onUpdateWhatsappGroup: (id: string, patch: Partial<Omit<WhatsappGroup, 'id'>>) => void;
@@ -194,6 +211,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onDeleteDonation,
   onAddLiveFeed,
   onUpdateLiveFeed,
+  onUploadLiveFeedVideo,
   onToggleLiveFeed,
   onDeleteLiveFeed,
   onUpdateWhatsappGroup,
@@ -272,12 +290,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [accountEditMsg, setAccountEditMsg] = useState('');
 
   // Delegated Admin Promotion & 5-Digit Passcode Issuance State (Primary Admin ONLY)
+  const [delegateSourceMode, setDelegateSourceMode] = useState<'executive' | 'student'>('executive');
+  const [delegateLeaderId, setDelegateLeaderId] = useState('');
+  const [delegateExecEmail, setDelegateExecEmail] = useState('');
   const [delegateTargetKey, setDelegateTargetKey] = useState('');
   const [delegateCustomCode, setDelegateCustomCode] = useState('');
   const [delegateFeedback, setDelegateFeedback] = useState('');
   const [latestIssuedDelegate, setLatestIssuedDelegate] =
     useState<DelegatedAdminRecord | null>(null);
   const [revealedDelegateIds, setRevealedDelegateIds] = useState<Record<string, boolean>>({});
+  const [inlineExecPromoteId, setInlineExecPromoteId] = useState<string | null>(null);
+  const [inlineExecEmail, setInlineExecEmail] = useState('');
+  const [inlineExecCode, setInlineExecCode] = useState('');
   const [copiedDelegateId, setCopiedDelegateId] = useState<string | null>(null);
 
   // Create Event state
@@ -293,11 +317,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // Live Feed state
   const [feedTitle, setFeedTitle] = useState('');
-  const [feedCat, setFeedCat] = useState<LiveFeedCategory>('Campus Update');
+  const [feedCat, setFeedCat] = useState<LiveFeedCategory>('Ongoing Event');
   const [feedMsg, setFeedMsg] = useState('');
+  const [feedVenue, setFeedVenue] = useState('');
+  const [feedTime, setFeedTime] = useState('');
   const [feedStreamUrl, setFeedStreamUrl] = useState('');
-  const [feedImageDataUrl, setFeedImageDataUrl] = useState('');
+  const [feedVideoUrl, setFeedVideoUrl] = useState('');
+  const [feedVideoDataUrl, setFeedVideoDataUrl] = useState('');
+  const [feedVideoStatus, setFeedVideoStatus] = useState('');
+  const [feedUploadingVideo, setFeedUploadingVideo] = useState(false);
+  const [feedPhotos, setFeedPhotos] = useState<string[]>([]);
   const [feedIsLive, setFeedIsLive] = useState(true);
+  const [feedEditVideoStatus, setFeedEditVideoStatus] = useState<Record<string, string>>({});
 
   // WhatsApp Group edit & create state
   const [waDrafts, setWaDrafts] = useState<
@@ -1517,33 +1548,43 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!feedTitle.trim() || !feedMsg.trim()) return;
+                if (!feedTitle.trim() || !feedMsg.trim() || feedUploadingVideo) return;
                 onAddLiveFeed({
                   title: feedTitle.trim(),
                   category: feedCat,
                   message: feedMsg.trim(),
-                  imageDataUrl: feedImageDataUrl || undefined,
+                  eventVenue: feedVenue.trim() || undefined,
+                  eventTime: feedTime.trim() || undefined,
+                  imageDataUrl: feedPhotos[0] || undefined,
+                  photoGallery: feedPhotos.length > 0 ? feedPhotos : undefined,
+                  videoDataUrl: feedVideoDataUrl || undefined,
+                  videoUrl: feedVideoUrl.trim() || undefined,
                   streamUrl: feedStreamUrl.trim() || undefined,
                   isLiveNow: feedIsLive,
                 });
                 setFeedTitle('');
                 setFeedMsg('');
+                setFeedVenue('');
+                setFeedTime('');
                 setFeedStreamUrl('');
-                setFeedImageDataUrl('');
+                setFeedVideoUrl('');
+                setFeedVideoDataUrl('');
+                setFeedVideoStatus('');
+                setFeedPhotos([]);
                 setFeedIsLive(true);
               }}
               className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4"
             >
               <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
                 <Radio className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-                Publish Live Feed Update
+                Publish Ongoing Event, Video, Photo or Live Update
               </h2>
               <input
                 type="text"
                 required
                 value={feedTitle}
                 onChange={(e) => setFeedTitle(e.target.value)}
-                placeholder="Live update headline (e.g. Jumu'ah Khutbah Starting Now)"
+                placeholder="Headline (e.g. Campus Halqah Happening Now)"
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
               />
               <div className="flex flex-wrap items-center gap-4">
@@ -1552,6 +1593,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   onChange={(e) => setFeedCat(e.target.value as LiveFeedCategory)}
                   className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
                 >
+                  <option value="Ongoing Event">Ongoing Event</option>
                   <option value="Campus Update">Campus Update</option>
                   <option value="Jumu'ah Live">Jumu&apos;ah Live</option>
                   <option value="Event Broadcast">Event Broadcast</option>
@@ -1567,127 +1609,331 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   Mark as LIVE right now
                 </label>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={feedVenue}
+                  onChange={(e) => setFeedVenue(e.target.value)}
+                  placeholder="Venue (e.g. Masjid Nagongera)"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <input
+                  type="text"
+                  value={feedTime}
+                  onChange={(e) => setFeedTime(e.target.value)}
+                  placeholder="Time / Schedule (e.g. Today, 2:00 PM)"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+              </div>
               <textarea
                 rows={3}
                 required
                 value={feedMsg}
                 onChange={(e) => setFeedMsg(e.target.value)}
-                placeholder="Write live campus update for all visitors..."
+                placeholder="Write details about the ongoing event or update for all visitors..."
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
               />
-              <input
-                type="url"
-                value={feedStreamUrl}
-                onChange={(e) => setFeedStreamUrl(e.target.value)}
-                placeholder="Optional stream / YouTube / Meet URL"
-                className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
-              />
-              <div>
-                <label className="block text-xs font-medium text-stone-600 dark:text-zinc-400 mb-1">
-                  Optional Live Photo
-                </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={async (ev) => {
-                    const file = ev.target.files?.[0];
-                    if (!file) return;
-                    try {
-                      const compressed = await readAndResizeImageFile(file, 720, 0.8);
-                      setFeedImageDataUrl(compressed);
-                    } catch {
-                      // Ignore malformed image
-                    }
-                  }}
-                  className="w-full text-xs text-stone-600 dark:text-zinc-300"
+                  type="url"
+                  value={feedVideoUrl}
+                  onChange={(e) => setFeedVideoUrl(e.target.value)}
+                  placeholder="YouTube or Video URL (optional)"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <input
+                  type="url"
+                  value={feedStreamUrl}
+                  onChange={(e) => setFeedStreamUrl(e.target.value)}
+                  placeholder="Live stream / Meet URL (optional)"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
                 />
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="p-3 rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900 space-y-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 cursor-pointer">
+                    <ImageIcon className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+                    Upload Photos (multiple)
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      onChange={async (ev) => {
+                        const files = Array.from(ev.target.files ?? []);
+                        if (files.length === 0) return;
+                        const compressedList: string[] = [];
+                        for (const file of files.slice(0, 8)) {
+                          try {
+                            const compressed = await readAndResizeImageFile(file, 900, 0.78);
+                            compressedList.push(compressed);
+                          } catch {
+                            // Ignore malformed image
+                          }
+                        }
+                        if (compressedList.length > 0) {
+                          setFeedPhotos((prev) => [...prev, ...compressedList].slice(0, 10));
+                        }
+                        ev.target.value = '';
+                      }}
+                    />
+                  </label>
+                  <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                    Up to 10 photos per update.
+                  </p>
+                </div>
+
+                <div className="p-3 rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900 space-y-2">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-800 dark:text-zinc-200 cursor-pointer">
+                    <Video className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+                    {feedUploadingVideo ? 'Uploading Video...' : 'Upload Video Clip'}
+                    <input
+                      type="file"
+                      accept="video/mp4,video/webm,video/quicktime"
+                      className="hidden"
+                      disabled={feedUploadingVideo}
+                      onChange={async (ev) => {
+                        const file = ev.target.files?.[0];
+                        if (!file) return;
+                        setFeedUploadingVideo(true);
+                        setFeedVideoStatus('Uploading video...');
+                        try {
+                          const res = await onUploadLiveFeedVideo(file);
+                          if (res.ok && res.url) {
+                            setFeedVideoDataUrl(res.url);
+                            setFeedVideoStatus(`Attached: ${file.name}`);
+                          } else {
+                            setFeedVideoStatus(res.error || 'Could not upload video.');
+                          }
+                        } catch {
+                          setFeedVideoStatus('Could not read video file.');
+                        } finally {
+                          setFeedUploadingVideo(false);
+                          ev.target.value = '';
+                        }
+                      }}
+                    />
+                  </label>
+                  <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                    {feedVideoStatus || 'MP4, WebM or MOV (up to 15 MB).'}
+                  </p>
+                </div>
+              </div>
+
+              {feedPhotos.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {feedPhotos.map((photo, pIdx) => (
+                    <div key={`draft-photo-${pIdx}`} className="relative w-16 h-16">
+                      <img
+                        src={photo}
+                        alt={`Selected photo ${pIdx + 1}`}
+                        className="w-full h-full rounded-lg object-cover border border-stone-200 dark:border-zinc-700"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFeedPhotos((prev) => prev.filter((_, i) => i !== pIdx))
+                        }
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center"
+                        aria-label={`Remove photo ${pIdx + 1}`}
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {feedVideoDataUrl && (
+                <div className="space-y-1.5">
+                  <video
+                    src={feedVideoDataUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full max-h-48 rounded-xl bg-black border border-stone-200 dark:border-zinc-800"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFeedVideoDataUrl('');
+                      setFeedVideoStatus('');
+                    }}
+                    className="text-xs text-red-600 hover:underline font-medium"
+                  >
+                    Remove attached video
+                  </button>
+                </div>
+              )}
+
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold"
+                disabled={feedUploadingVideo}
+                className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-60 text-white text-sm font-semibold"
               >
-                Publish to Website Live Feed
+                {feedUploadingVideo ? 'Uploading Video...' : 'Publish to Website Live Feed'}
               </button>
             </form>
 
             <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3">
               <h3 className="font-display text-base font-semibold">
-                Manage Live Feed &amp; Photos
+                Manage Live Feed, Photos &amp; Videos
               </h3>
               <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-                {db.liveFeed.map((item) => (
-                  <div key={item.id} className="py-3 space-y-2.5">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        {item.imageDataUrl && (
-                          <img
-                            src={item.imageDataUrl}
-                            alt={item.title}
-                            referrerPolicy="no-referrer"
-                            className="w-12 h-12 rounded-lg object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
-                          />
-                        )}
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-stone-900 dark:text-white">
-                            {item.title}
-                          </p>
-                          <p className="text-xs text-stone-500 mt-0.5">
-                            {item.category} · {item.postedAt} ·{' '}
-                            {item.isLiveNow ? 'LIVE Badge On' : 'Archived'}
-                          </p>
+                {db.liveFeed.map((item) => {
+                  const existingPhotos = getFeedPhotos(item);
+                  const editStatus = feedEditVideoStatus[item.id];
+                  return (
+                    <div key={item.id} className="py-3 space-y-2.5">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-start gap-3 min-w-0">
+                          {existingPhotos[0] && (
+                            <img
+                              src={existingPhotos[0]}
+                              alt={item.title}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-12 rounded-lg object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-stone-900 dark:text-white">
+                              {item.title}
+                            </p>
+                            <p className="text-xs text-stone-500 mt-0.5">
+                              {item.category} · {item.postedAt} ·{' '}
+                              {item.isLiveNow ? 'LIVE Badge On' : 'Archived'}
+                              {existingPhotos.length > 0
+                                ? ` · ${existingPhotos.length} photo${existingPhotos.length === 1 ? '' : 's'}`
+                                : ''}
+                              {item.videoDataUrl || item.videoUrl ? ' · Video attached' : ''}
+                            </p>
+                            {(item.eventVenue || item.eventTime) && (
+                              <p className="text-[11px] text-[#14532D] dark:text-emerald-400">
+                                {[item.eventVenue, item.eventTime].filter(Boolean).join(' · ')}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onToggleLiveFeed(item.id)}
+                            className="px-2.5 py-1 rounded border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800"
+                          >
+                            {item.isLiveNow ? 'End Live' : 'Set Live'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteLiveFeed(item.id)}
+                            className="p-1.5 rounded text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                            aria-label={`Delete live feed item ${item.title}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => onToggleLiveFeed(item.id)}
-                          className="px-2.5 py-1 rounded border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800"
-                        >
-                          {item.isLiveNow ? 'End Live' : 'Set Live'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onDeleteLiveFeed(item.id)}
-                          className="p-1.5 rounded text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
-                          aria-label={`Delete live feed item ${item.title}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-3 text-xs">
-                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-stone-300 dark:border-zinc-700 font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800">
-                        <Camera className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
-                        {item.imageDataUrl ? 'Change Feed Photo' : 'Attach Feed Photo'}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={async (ev) => {
-                            const file = ev.target.files?.[0];
-                            if (!file) return;
-                            try {
-                              const compressed = await readAndResizeImageFile(file, 720, 0.8);
-                              onUpdateLiveFeed(item.id, {imageDataUrl: compressed});
-                            } catch {
-                              // Ignore malformed image
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-stone-300 dark:border-zinc-700 font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800">
+                          <Camera className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+                          {existingPhotos.length > 0 ? 'Add Photos' : 'Attach Photos'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            multiple
+                            className="hidden"
+                            onChange={async (ev) => {
+                              const files = Array.from(ev.target.files ?? []);
+                              if (files.length === 0) return;
+                              const added: string[] = [];
+                              for (const file of files.slice(0, 8)) {
+                                try {
+                                  const compressed = await readAndResizeImageFile(file, 900, 0.78);
+                                  added.push(compressed);
+                                } catch {
+                                  // Ignore malformed image
+                                }
+                              }
+                              if (added.length > 0) {
+                                const merged = [...existingPhotos, ...added].slice(0, 10);
+                                onUpdateLiveFeed(item.id, {
+                                  imageDataUrl: merged[0],
+                                  photoGallery: merged,
+                                });
+                              }
+                              ev.target.value = '';
+                            }}
+                          />
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-stone-300 dark:border-zinc-700 font-semibold cursor-pointer hover:bg-stone-50 dark:hover:bg-zinc-800">
+                          <Video className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+                          {item.videoDataUrl ? 'Replace Video' : 'Attach Video'}
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime"
+                            className="hidden"
+                            onChange={async (ev) => {
+                              const file = ev.target.files?.[0];
+                              if (!file) return;
+                              setFeedEditVideoStatus((prev) => ({
+                                ...prev,
+                                [item.id]: 'Uploading video...',
+                              }));
+                              try {
+                                const res = await onUploadLiveFeedVideo(file);
+                                if (res.ok && res.url) {
+                                  onUpdateLiveFeed(item.id, {videoDataUrl: res.url});
+                                  setFeedEditVideoStatus((prev) => ({
+                                    ...prev,
+                                    [item.id]: 'Video saved.',
+                                  }));
+                                } else {
+                                  setFeedEditVideoStatus((prev) => ({
+                                    ...prev,
+                                    [item.id]: res.error || 'Upload failed.',
+                                  }));
+                                }
+                              } catch {
+                                setFeedEditVideoStatus((prev) => ({
+                                  ...prev,
+                                  [item.id]: 'Could not read video.',
+                                }));
+                              } finally {
+                                ev.target.value = '';
+                              }
+                            }}
+                          />
+                        </label>
+                        {existingPhotos.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateLiveFeed(item.id, {imageDataUrl: null, photoGallery: null})
                             }
-                          }}
-                        />
-                      </label>
-                      {item.imageDataUrl && (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateLiveFeed(item.id, {imageDataUrl: null})}
-                          className="text-red-600 hover:underline font-medium"
-                        >
-                          Remove Photo
-                        </button>
+                            className="text-red-600 hover:underline font-medium"
+                          >
+                            Remove Photos
+                          </button>
+                        )}
+                        {item.videoDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateLiveFeed(item.id, {videoDataUrl: null})}
+                            className="text-red-600 hover:underline font-medium"
+                          >
+                            Remove Video
+                          </button>
+                        )}
+                      </div>
+                      {editStatus && (
+                        <p className="text-[11px] text-[#14532D] dark:text-emerald-400 font-medium">
+                          {editStatus}
+                        </p>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -2436,6 +2682,72 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                            {adminSession.isPrimaryAdmin && (() => {
+                              const leaderEmailLower = (l.email || '').trim().toLowerCase();
+                              const execDelegate = db.delegatedAdmins.find(
+                                (d) =>
+                                  d.leaderId === l.id ||
+                                  (leaderEmailLower &&
+                                    d.email.trim().toLowerCase() === leaderEmailLower)
+                              );
+                              if (execDelegate) {
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onRevokeDelegatedAdmin(execDelegate.id);
+                                      setDelegateFeedback(`Revoked Admin access for ${l.fullName}.`);
+                                    }}
+                                    className="px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-[#14532D]/40 text-[#14532D] dark:text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-red-50 hover:text-red-700 hover:border-red-300"
+                                    title="Click to revoke Admin access"
+                                  >
+                                    <ShieldCheck className="w-3 h-3" />
+                                    Admin (Revoke)
+                                  </button>
+                                );
+                              }
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (l.email && l.email.includes('@')) {
+                                      const res = onPromoteStudentToAdmin({
+                                        fullName: l.fullName,
+                                        email: l.email,
+                                        regNumber: l.regNumber,
+                                        leaderId: l.id,
+                                        leaderTitle: l.title,
+                                      });
+                                      if (res.ok && res.record) {
+                                        setLatestIssuedDelegate(res.record);
+                                        setRevealedDelegateIds((prev) => ({
+                                          ...prev,
+                                          [res.record!.id]: true,
+                                        }));
+                                        setDelegateFeedback(
+                                          `Made ${l.fullName} (${l.title}) an Admin with passcode ${res.record.passcode}.`
+                                        );
+                                        setLdrMsg(
+                                          `Appointed ${l.fullName} as Admin — Passcode: ${res.record.passcode} (Email: ${res.record.email}).`
+                                        );
+                                      } else {
+                                        setLdrMsg(res.error ?? 'Could not make executive Admin.');
+                                      }
+                                    } else {
+                                      setInlineExecPromoteId(
+                                        inlineExecPromoteId === l.id ? null : l.id
+                                      );
+                                      setInlineExecEmail(l.email || '');
+                                      setInlineExecCode('');
+                                    }
+                                  }}
+                                  className="px-2.5 py-1 rounded bg-[#14532D] hover:bg-[#0F4022] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
+                                >
+                                  <UserPlus className="w-3 h-3" />
+                                  Make Admin
+                                </button>
+                              );
+                            })()}
                             <button
                               type="button"
                               onClick={() => {
@@ -2525,6 +2837,79 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             )}
                           </div>
                         </div>
+
+                        {adminSession.isPrimaryAdmin && inlineExecPromoteId === l.id && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              const res = onPromoteStudentToAdmin({
+                                fullName: l.fullName,
+                                email: inlineExecEmail.trim(),
+                                regNumber: l.regNumber,
+                                leaderId: l.id,
+                                leaderTitle: l.title,
+                                customPasscode: inlineExecCode.trim() || undefined,
+                              });
+                              if (!res.ok) {
+                                setLdrMsg(res.error ?? 'Could not make executive Admin.');
+                                return;
+                              }
+                              if (res.record) {
+                                setLatestIssuedDelegate(res.record);
+                                setRevealedDelegateIds((prev) => ({
+                                  ...prev,
+                                  [res.record!.id]: true,
+                                }));
+                                setDelegateFeedback(
+                                  `Appointed ${res.record.fullName} (${l.title}) as Admin with passcode ${res.record.passcode}.`
+                                );
+                                setLdrMsg(
+                                  `Appointed ${res.record.fullName} as Admin — Passcode: ${res.record.passcode} (Email: ${res.record.email}).`
+                                );
+                              }
+                              setInlineExecPromoteId(null);
+                              setInlineExecEmail('');
+                              setInlineExecCode('');
+                            }}
+                            className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center gap-2 text-xs"
+                          >
+                            <span className="font-semibold text-[#14532D] dark:text-emerald-300 w-full">
+                              Grant Admin Access to {l.fullName} ({l.title}) — Visible Only to Primary Admin
+                            </span>
+                            <input
+                              type="email"
+                              required
+                              value={inlineExecEmail}
+                              onChange={(e) => setInlineExecEmail(e.target.value)}
+                              placeholder="Executive's email for Admin Login"
+                              className="flex-1 min-w-[180px] px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950"
+                            />
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={5}
+                              value={inlineExecCode}
+                              onChange={(e) =>
+                                setInlineExecCode(e.target.value.replace(/\D/g, '').slice(0, 5))
+                              }
+                              placeholder="5-digit code (opt.)"
+                              className="w-32 px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 font-mono-tabular"
+                            />
+                            <button
+                              type="submit"
+                              className="px-3 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white font-semibold"
+                            >
+                              Issue Passcode
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setInlineExecPromoteId(null)}
+                              className="px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 font-semibold"
+                            >
+                              Cancel
+                            </button>
+                          </form>
+                        )}
 
                         {isEditing && editLeaderDraft && (
                           <form
@@ -3178,93 +3563,223 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </button>
             </form>
 
-            {/* Appoint Registered Student as Admin & Issue 5-Digit Passcode (Primary Admin ONLY) */}
-            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
-                  <UserPlus className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-                  Appoint Any Registered Student as Admin &amp; Issue Passcode
-                </h2>
-                <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-                  Select any registered student from the BUMSA database to grant Admin access and
-                  issue a confidential 5-digit passcode for them.
-                </p>
-              </div>
+            {/* Appoint Any Executive Member or Registered Student as Admin — STRICTLY PRIMARY ADMIN ONLY */}
+            {adminSession.isPrimaryAdmin && (
+              <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
+                    <UserPlus className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
+                    Make Any Executive Member or Student an Admin
+                  </h2>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                    Private Primary Admin control — hidden from all other admins and members.
+                    Select an executive member or student to grant Admin access with a confidential
+                    5-digit passcode.
+                  </p>
+                </div>
 
-              {adminSession.isPrimaryAdmin ? (
                 <div className="space-y-4">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setDelegateFeedback('');
-                      const selected =
-                        registeredStudentsPool.find((s) => s.key === delegateTargetKey) ??
-                        registeredStudentsPool[0];
-                      if (!selected) {
-                        setDelegateFeedback('No registered students available to appoint.');
-                        return;
-                      }
-                      const res = onPromoteStudentToAdmin({
-                        fullName: selected.fullName,
-                        email: selected.email,
-                        regNumber: selected.regNumber,
-                        memberId: selected.memberId,
-                        accountId: selected.accountId,
-                        customPasscode: delegateCustomCode.trim() || undefined,
-                      });
-                      if (!res.ok) {
-                        setDelegateFeedback(res.error ?? 'Could not appoint Admin.');
-                        return;
-                      }
-                      if (res.record) {
-                        setLatestIssuedDelegate(res.record);
-                        setRevealedDelegateIds((prev) => ({
-                          ...prev,
-                          [res.record!.id]: true,
-                        }));
-                        setDelegateFeedback(
-                          `Appointed ${res.record.fullName} as Admin with 5-digit passcode.`
-                        );
-                      }
-                      setDelegateCustomCode('');
-                    }}
-                    className="space-y-2.5 p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800"
-                  >
-                    <label className="block text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
-                      Choose Registered Student ({registeredStudentsPool.length})
-                    </label>
-                    <select
-                      value={delegateTargetKey || registeredStudentsPool[0]?.key || ''}
-                      onChange={(e) => setDelegateTargetKey(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                  <div className="inline-flex rounded-lg border border-stone-200 dark:border-zinc-700 p-0.5 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setDelegateSourceMode('executive')}
+                      className={`px-3 py-1.5 rounded-md transition-colors ${
+                        delegateSourceMode === 'executive'
+                          ? 'bg-[#14532D] text-white'
+                          : 'text-stone-600 dark:text-zinc-300 hover:text-stone-900'
+                      }`}
                     >
-                      {registeredStudentsPool.map((st) => (
-                        <option key={st.key} value={st.key}>
-                          {st.fullName} · {st.regNumber} ({st.email})
-                        </option>
-                      ))}
-                    </select>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={5}
-                        value={delegateCustomCode}
-                        onChange={(e) =>
-                          setDelegateCustomCode(e.target.value.replace(/\D/g, '').slice(0, 5))
+                      Executive Members ({db.leaders.length})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDelegateSourceMode('student')}
+                      className={`px-3 py-1.5 rounded-md transition-colors ${
+                        delegateSourceMode === 'student'
+                          ? 'bg-[#14532D] text-white'
+                          : 'text-stone-600 dark:text-zinc-300 hover:text-stone-900'
+                      }`}
+                    >
+                      Registered Students ({registeredStudentsPool.length})
+                    </button>
+                  </div>
+
+                  {delegateSourceMode === 'executive' ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setDelegateFeedback('');
+                        const selectedLeader =
+                          db.leaders.find((ldr) => ldr.id === delegateLeaderId) ?? db.leaders[0];
+                        if (!selectedLeader) {
+                          setDelegateFeedback('No executive members available to appoint.');
+                          return;
                         }
-                        placeholder="Custom 5 digits (optional)"
-                        className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono-tabular tracking-widest"
-                      />
-                      <button
-                        type="submit"
-                        disabled={registeredStudentsPool.length === 0}
-                        className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-40 text-white text-xs font-semibold"
+                        const emailToUse = (
+                          delegateExecEmail.trim() ||
+                          selectedLeader.email ||
+                          ''
+                        ).trim();
+                        if (!emailToUse || !emailToUse.includes('@')) {
+                          setDelegateFeedback(
+                            `Enter a valid email address for ${selectedLeader.fullName} so they can log in as Admin.`
+                          );
+                          return;
+                        }
+                        const res = onPromoteStudentToAdmin({
+                          fullName: selectedLeader.fullName,
+                          email: emailToUse,
+                          regNumber: selectedLeader.regNumber,
+                          leaderId: selectedLeader.id,
+                          leaderTitle: selectedLeader.title,
+                          customPasscode: delegateCustomCode.trim() || undefined,
+                        });
+                        if (!res.ok) {
+                          setDelegateFeedback(res.error ?? 'Could not appoint executive.');
+                          return;
+                        }
+                        if (res.record) {
+                          setLatestIssuedDelegate(res.record);
+                          setRevealedDelegateIds((prev) => ({
+                            ...prev,
+                            [res.record!.id]: true,
+                          }));
+                          setDelegateFeedback(
+                            `Appointed ${res.record.fullName} (${selectedLeader.title}) as Admin.`
+                          );
+                        }
+                        setDelegateCustomCode('');
+                        setDelegateExecEmail('');
+                      }}
+                      className="space-y-2.5 p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800"
+                    >
+                      <label className="block text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
+                        Choose Executive Member ({db.leaders.length})
+                      </label>
+                      <select
+                        value={delegateLeaderId || db.leaders[0]?.id || ''}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setDelegateLeaderId(nextId);
+                          const found = db.leaders.find((ldr) => ldr.id === nextId);
+                          setDelegateExecEmail(found?.email || '');
+                        }}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
                       >
-                        Make Admin &amp; Issue Passcode
-                      </button>
-                    </div>
-                  </form>
+                        {db.leaders.map((ldr) => (
+                          <option key={ldr.id} value={ldr.id}>
+                            {ldr.fullName} — {ldr.title} ({ldr.term})
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="email"
+                        required
+                        value={
+                          delegateExecEmail ||
+                          db.leaders.find((ldr) => ldr.id === (delegateLeaderId || db.leaders[0]?.id))
+                            ?.email ||
+                          ''
+                        }
+                        onChange={(e) => setDelegateExecEmail(e.target.value)}
+                        placeholder="Executive email for Admin Login (e.g. name@gmail.com)"
+                        className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={5}
+                          value={delegateCustomCode}
+                          onChange={(e) =>
+                            setDelegateCustomCode(e.target.value.replace(/\D/g, '').slice(0, 5))
+                          }
+                          placeholder="Custom 5 digits (optional)"
+                          className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono-tabular tracking-widest"
+                        />
+                        <button
+                          type="submit"
+                          disabled={db.leaders.length === 0}
+                          className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-40 text-white text-xs font-semibold"
+                        >
+                          Make Executive Admin
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setDelegateFeedback('');
+                        const selected =
+                          registeredStudentsPool.find((s) => s.key === delegateTargetKey) ??
+                          registeredStudentsPool[0];
+                        if (!selected) {
+                          setDelegateFeedback('No registered students available to appoint.');
+                          return;
+                        }
+                        const res = onPromoteStudentToAdmin({
+                          fullName: selected.fullName,
+                          email: selected.email,
+                          regNumber: selected.regNumber,
+                          memberId: selected.memberId,
+                          accountId: selected.accountId,
+                          customPasscode: delegateCustomCode.trim() || undefined,
+                        });
+                        if (!res.ok) {
+                          setDelegateFeedback(res.error ?? 'Could not appoint Admin.');
+                          return;
+                        }
+                        if (res.record) {
+                          setLatestIssuedDelegate(res.record);
+                          setRevealedDelegateIds((prev) => ({
+                            ...prev,
+                            [res.record!.id]: true,
+                          }));
+                          setDelegateFeedback(
+                            `Appointed ${res.record.fullName} as Admin with 5-digit passcode.`
+                          );
+                        }
+                        setDelegateCustomCode('');
+                      }}
+                      className="space-y-2.5 p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800"
+                    >
+                      <label className="block text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
+                        Choose Registered Student ({registeredStudentsPool.length})
+                      </label>
+                      <select
+                        value={delegateTargetKey || registeredStudentsPool[0]?.key || ''}
+                        onChange={(e) => setDelegateTargetKey(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
+                      >
+                        {registeredStudentsPool.map((st) => (
+                          <option key={st.key} value={st.key}>
+                            {st.fullName} · {st.regNumber} ({st.email})
+                          </option>
+                        ))}
+                      </select>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={5}
+                          value={delegateCustomCode}
+                          onChange={(e) =>
+                            setDelegateCustomCode(e.target.value.replace(/\D/g, '').slice(0, 5))
+                          }
+                          placeholder="Custom 5 digits (optional)"
+                          className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono-tabular tracking-widest"
+                        />
+                        <button
+                          type="submit"
+                          disabled={registeredStudentsPool.length === 0}
+                          className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-40 text-white text-xs font-semibold"
+                        >
+                          Make Admin &amp; Issue Passcode
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
                   {delegateFeedback && (
                     <p className="text-xs font-medium text-[#14532D] dark:text-emerald-400">
@@ -3275,7 +3790,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   {latestIssuedDelegate && (
                     <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 space-y-2 text-xs">
                       <p className="font-semibold text-[#14532D] dark:text-emerald-300">
-                        Share These Login Details with {latestIssuedDelegate.fullName}:
+                        Share These Login Details with {latestIssuedDelegate.fullName}
+                        {latestIssuedDelegate.leaderTitle
+                          ? ` (${latestIssuedDelegate.leaderTitle})`
+                          : ''}
+                        :
                       </p>
                       <div className="space-y-1 font-mono-tabular">
                         <p>Email: {latestIssuedDelegate.email}</p>
@@ -3311,7 +3830,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   {db.delegatedAdmins.length === 0 ? (
                     <p className="text-xs text-stone-500 dark:text-zinc-400">
                       No delegated admins appointed yet. You remain the sole Admin until you promote
-                      a student above.
+                      an executive member or student above.
                     </p>
                   ) : (
                     <div className="divide-y divide-stone-200 dark:divide-zinc-800">
@@ -3323,6 +3842,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <div className="min-w-0">
                                 <p className="font-semibold text-stone-900 dark:text-white truncate">
                                   {del.fullName}
+                                  {del.leaderTitle ? ` · ${del.leaderTitle}` : ''}
                                 </p>
                                 <p className="text-stone-500 truncate">
                                   {del.email}
@@ -3394,13 +3914,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </div>
                   )}
                 </div>
-              ) : (
-                <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
-                  Only the Primary Admin ({db.primaryAdminName}) can promote students to Admin,
-                  view 5-digit passcodes, or revoke Admin access.
-                </p>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* Admin Student Account Controls, Photo Edit & 3rd+ Self-Edit Override */}
             <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3">

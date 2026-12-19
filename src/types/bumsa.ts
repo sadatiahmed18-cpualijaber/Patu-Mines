@@ -30,6 +30,8 @@ export interface DelegatedAdminRecord {
   passcode: string;
   memberId?: string;
   accountId?: string;
+  leaderId?: string;
+  leaderTitle?: string;
   assignedAt: string;
   assignedBy: string;
 }
@@ -141,7 +143,12 @@ export interface DailyReminder {
   author: string;
 }
 
-export type LiveFeedCategory = "Jumu'ah Live" | 'Campus Update' | 'Event Broadcast' | 'Urgent Notice';
+export type LiveFeedCategory =
+  | 'Ongoing Event'
+  | "Jumu'ah Live"
+  | 'Campus Update'
+  | 'Event Broadcast'
+  | 'Urgent Notice';
 
 export interface LiveFeedItem {
   id: string;
@@ -149,7 +156,12 @@ export interface LiveFeedItem {
   message: string;
   category: LiveFeedCategory;
   streamUrl?: string;
+  videoUrl?: string;
+  videoDataUrl?: string;
   imageDataUrl?: string;
+  photoGallery?: string[];
+  eventVenue?: string;
+  eventTime?: string;
   isLiveNow: boolean;
   postedAt: string;
   postedBy: string;

@@ -212,20 +212,26 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Clean 3-Zone Top Header */}
-        <header className="h-16 px-4 sm:px-8 bg-white/95 dark:bg-[#121916]/95 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-8 sticky top-0 z-30">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-16 px-3 sm:px-8 bg-white dark:bg-[#121916] border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-2 sm:gap-6 sticky top-0 z-30">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-stone-600 hover:bg-stone-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="lg:hidden shrink-0 w-10 h-10 inline-flex items-center justify-center rounded-lg border border-stone-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-800 hover:bg-stone-100 dark:text-zinc-200 dark:hover:bg-zinc-800 transition-colors"
               aria-label="Open navigation menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-sm font-medium text-stone-500 dark:text-zinc-400 truncate">
-              BUMSA Nagongera <span aria-hidden="true">/</span>{' '}
-              <span className="text-stone-900 dark:text-zinc-100 font-semibold">
-                {SECTION_LABELS[activeSection]}
+            <span className="text-sm font-medium text-stone-500 dark:text-zinc-400 truncate min-w-0">
+              <span className="text-stone-900 dark:text-zinc-100 font-semibold sm:text-stone-500 sm:dark:text-zinc-400 sm:font-medium">
+                BUMSA Nagongera
+              </span>
+              <span className="hidden sm:inline">
+                {' '}
+                <span aria-hidden="true">/</span>{' '}
+                <span className="text-stone-900 dark:text-zinc-100 font-semibold">
+                  {SECTION_LABELS[activeSection]}
+                </span>
               </span>
             </span>
           </div>

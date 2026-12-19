@@ -7,9 +7,11 @@ import {
   Compass,
   ExternalLink,
   HandCoins,
+  MapPin,
   MessageCircle,
   Radio,
   Users,
+  Video,
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE, HERO_MOSQUE_IMAGE} from '../data/seedData';
 import {BumsaDatabaseState} from '../store/useBumsaStore';
@@ -21,6 +23,7 @@ import {
   getNextPrayer,
   NAGONGERA_COORDS,
 } from '../utils/islamicMath';
+import {getFeedPhotos} from '../utils/mediaHelpers';
 import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
 
 interface DashboardOverviewProps {
@@ -240,27 +243,56 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </button>
           </div>
           <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-            {latestFeed.map((item) => (
-              <article key={item.id} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
-                  <div className="flex items-center gap-2">
-                    {item.isLiveNow && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#14532D] text-white font-semibold text-[10px]">
-                        LIVE
-                      </span>
-                    )}
-                    <span>{item.category}</span>
+            {latestFeed.map((item) => {
+              const photos = getFeedPhotos(item);
+              const hasVideo = Boolean(item.videoDataUrl || item.videoUrl);
+              return (
+                <article key={item.id} className="py-3.5 first:pt-0 last:pb-0 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                    <div className="flex items-center gap-2">
+                      {item.isLiveNow && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#14532D] text-white font-semibold text-[10px]">
+                          LIVE
+                        </span>
+                      )}
+                      <span>{item.category}</span>
+                      {hasVideo && (
+                        <span className="inline-flex items-center gap-1 text-[#14532D] dark:text-emerald-400 font-medium">
+                          <Video className="w-3 h-3" />
+                          Video
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono-tabular">{item.postedAt}</span>
                   </div>
-                  <span className="font-mono-tabular">{item.postedAt}</span>
-                </div>
-                <h3 className="text-sm font-semibold text-stone-900 dark:text-white">
-                  {item.title}
-                </h3>
-                <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
-                  {item.message}
-                </p>
-              </article>
-            ))}
+                  <div className="flex items-start gap-3">
+                    {photos[0] && (
+                      <img
+                        src={photos[0]}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="w-16 h-16 rounded-lg object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm font-semibold text-stone-900 dark:text-white">
+                        {item.title}
+                      </h3>
+                      {item.eventVenue && (
+                        <p className="text-[11px] font-medium text-[#14532D] dark:text-emerald-400 inline-flex items-center gap-1">
+                          <MapPin className="w-3 h-3 shrink-0" />
+                          {item.eventVenue}
+                          {item.eventTime ? ` · ${item.eventTime}` : ''}
+                        </p>
+                      )}
+                      <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed line-clamp-2">
+                        {item.message}
+                      </p>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
 

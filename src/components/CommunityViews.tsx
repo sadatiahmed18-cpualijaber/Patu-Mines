@@ -3,14 +3,18 @@ import {
   Bookmark,
   Calendar,
   Check,
+  Clock,
   Copy,
   ExternalLink,
+  MapPin,
   MessageCircle,
   Pin,
+  Play,
   Radio,
   Search,
   ShieldCheck,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   Announcement,
@@ -21,6 +25,7 @@ import {
   StudentAccount,
   WhatsappGroup,
 } from '../types/bumsa';
+import {getFeedPhotos, getYouTubeEmbedUrl} from '../utils/mediaHelpers';
 
 interface AnnouncementsAndRemindersProps {
   announcements: Announcement[];
@@ -50,6 +55,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
 }) => {
   const [filter, setFilter] = useState<'All' | AnnouncementCategory>('All');
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState<{url: string; title: string} | null>(null);
 
   const sortedAnnouncements = [...announcements]
     .filter((a) => (filter === 'All' ? true : a.category === filter))
@@ -100,59 +106,180 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {liveFeed.map((item) => (
-            <article
-              key={item.id}
-              className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
-            >
-              <div className="flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
-                <div className="flex items-center gap-2">
-                  {item.isLiveNow && (
-                    <span className="px-2 py-0.5 rounded bg-[#14532D] text-white font-semibold text-[10px] tracking-wider uppercase">
-                      LIVE
+          {liveFeed.map((item) => {
+            const photos = getFeedPhotos(item);
+            const mediaLink = item.videoUrl || item.streamUrl;
+            const youtubeEmbed = getYouTubeEmbedUrl(mediaLink);
+            return (
+              <article
+                key={item.id}
+                className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
+                  <div className="flex items-center gap-2">
+                    {item.isLiveNow && (
+                      <span className="px-2 py-0.5 rounded bg-[#14532D] text-white font-semibold text-[10px] tracking-wider uppercase">
+                        LIVE
+                      </span>
+                    )}
+                    <span className="font-medium text-stone-700 dark:text-zinc-300">
+                      {item.category}
                     </span>
-                  )}
-                  <span className="font-medium text-stone-700 dark:text-zinc-300">
-                    {item.category}
-                  </span>
+                  </div>
+                  <span className="font-mono-tabular">{item.postedAt}</span>
                 </div>
-                <span className="font-mono-tabular">{item.postedAt}</span>
-              </div>
 
-              <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                {item.title}
-              </h3>
+                <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                  {item.title}
+                </h3>
 
-              {item.imageDataUrl && (
-                <img
-                  src={item.imageDataUrl}
-                  alt={item.title}
-                  referrerPolicy="no-referrer"
-                  className="w-full h-44 rounded-xl object-cover border border-stone-200 dark:border-zinc-800"
-                />
-              )}
-
-              <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
-                {item.message}
-              </p>
-
-              <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
-                <span>Posted by {item.postedBy}</span>
-                {item.streamUrl && (
-                  <a
-                    href={item.streamUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-[#14532D] dark:text-emerald-400 hover:underline"
-                  >
-                    Open Live Link
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                {(item.eventVenue || item.eventTime) && (
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#14532D] dark:text-emerald-400 font-medium">
+                    {item.eventVenue && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3.5 h-3.5 shrink-0" />
+                        {item.eventVenue}
+                      </span>
+                    )}
+                    {item.eventTime && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        {item.eventTime}
+                      </span>
+                    )}
+                  </div>
                 )}
-              </div>
-            </article>
-          ))}
+
+                {item.videoDataUrl && (
+                  <video
+                    src={item.videoDataUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full max-h-72 rounded-xl bg-black border border-stone-200 dark:border-zinc-800"
+                  />
+                )}
+
+                {!item.videoDataUrl && youtubeEmbed && (
+                  <div className="aspect-video w-full rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-800 bg-black">
+                    <iframe
+                      src={youtubeEmbed}
+                      title={item.title}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="w-full h-full"
+                    />
+                  </div>
+                )}
+
+                {photos.length === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxPhoto({url: photos[0], title: item.title})}
+                    className="block w-full rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-800 focus:outline-none focus:ring-2 focus:ring-[#14532D]"
+                  >
+                    <img
+                      src={photos[0]}
+                      alt={item.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-52 object-cover hover:scale-[1.02] transition-transform"
+                    />
+                  </button>
+                )}
+
+                {photos.length > 1 && (
+                  <div className="grid grid-cols-2 gap-2">
+                    {photos.slice(0, 6).map((photoUrl, pIdx) => (
+                      <button
+                        key={`${item.id}-p-${pIdx}`}
+                        type="button"
+                        onClick={() =>
+                          setLightboxPhoto({
+                            url: photoUrl,
+                            title: `${item.title} (${pIdx + 1}/${photos.length})`,
+                          })
+                        }
+                        className={`relative rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-800 ${
+                          photos.length === 3 && pIdx === 0 ? 'col-span-2 h-48' : 'h-36'
+                        }`}
+                      >
+                        <img
+                          src={photoUrl}
+                          alt={`${item.title} photo ${pIdx + 1}`}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover hover:scale-[1.03] transition-transform"
+                        />
+                        {pIdx === 5 && photos.length > 6 && (
+                          <span className="absolute inset-0 bg-black/55 text-white font-semibold text-sm flex items-center justify-center">
+                            +{photos.length - 6} more
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed whitespace-pre-line">
+                  {item.message}
+                </p>
+
+                <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
+                  <span>Posted by {item.postedBy}</span>
+                  {mediaLink && (
+                    <a
+                      href={mediaLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#14532D] dark:text-emerald-400 hover:underline"
+                    >
+                      {item.videoUrl ? (
+                        <>
+                          <Play className="w-3 h-3" />
+                          Watch Video
+                        </>
+                      ) : (
+                        <>
+                          Open Live Link
+                          <ExternalLink className="w-3 h-3" />
+                        </>
+                      )}
+                    </a>
+                  )}
+                </div>
+              </article>
+            );
+          })}
         </div>
+
+        {lightboxPhoto && (
+          <div
+            className="fixed inset-0 z-50 bg-black/85 p-4 flex items-center justify-center"
+            onClick={() => setLightboxPhoto(null)}
+          >
+            <div
+              className="relative max-w-4xl w-full space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between text-white text-sm">
+                <p className="font-medium truncate pr-4">{lightboxPhoto.title}</p>
+                <button
+                  type="button"
+                  onClick={() => setLightboxPhoto(null)}
+                  className="p-2 rounded-lg bg-white/10 hover:bg-white/20"
+                  aria-label="Close photo preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <img
+                src={lightboxPhoto.url}
+                alt={lightboxPhoto.title}
+                referrerPolicy="no-referrer"
+                className="w-full max-h-[80vh] object-contain rounded-xl bg-black"
+              />
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Official BUMSA WhatsApp Groups Directory */}
@@ -361,6 +488,17 @@ function extractLeadingYear(term?: string): number {
   return m ? Number(m[1]) : 0;
 }
 
+function termMatchesYearQuery(term: string | undefined, query: string): boolean {
+  const normTerm = normalizeYearQuery(term).replace(/[-–—]/g, '/');
+  const normQuery = normalizeYearQuery(query).replace(/[-–—]/g, '/');
+  if (!normQuery) return true;
+  if (normTerm.includes(normQuery)) return true;
+  // Support shorthand like "2024/25" matching "2024/2025"
+  const shortTerm = normTerm.replace(/\/(19|20)(\d{2})$/, '/$2');
+  const shortQuery = normQuery.replace(/\/(19|20)(\d{2})$/, '/$2');
+  return shortTerm.includes(shortQuery) || normTerm.replace(/\//g, '').includes(normQuery.replace(/\//g, ''));
+}
+
 export const LeadershipHierarchyView: React.FC<LeadershipHierarchyProps> = ({
   leaders,
   currentLeadershipTerm = '2026 / 2027',
@@ -404,7 +542,7 @@ export const LeadershipHierarchyView: React.FC<LeadershipHierarchyProps> = ({
   const yearScopedLeaders = [...leaders]
     .filter((l) => {
       if (isSearchingYear) {
-        return normalizeYearQuery(l.term).includes(normalizedTypedYear);
+        return termMatchesYearQuery(l.term, yearSearchInput);
       }
       if (selectedTerm === '__ALL__') return true;
       return normalizeYearQuery(l.term) === normalizeYearQuery(selectedTerm);
@@ -609,8 +747,8 @@ export const LeadershipHierarchyView: React.FC<LeadershipHierarchyProps> = ({
               Search Academic Year Leadership Hierarchy
             </h2>
             <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-              Tap in any academic year (e.g. 2025, 2026 / 2027) or select a recorded year below to
-              view its executive leadership if archived.
+              Tap in any academic year (e.g. 2024/25, 2026 / 2027) or select a recorded year below
+              to view its separate executive leadership hierarchy.
             </p>
           </div>
           <div className="relative w-full sm:w-72">
@@ -619,7 +757,7 @@ export const LeadershipHierarchyView: React.FC<LeadershipHierarchyProps> = ({
               type="search"
               value={yearSearchInput}
               onChange={(e) => setYearSearchInput(e.target.value)}
-              placeholder="Tap in academic year (e.g. 2025)..."
+              placeholder="Search year (e.g. 2024 or 2024/25)..."
               className="w-full pl-8 pr-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-mono-tabular"
             />
           </div>

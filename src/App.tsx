@@ -117,6 +117,25 @@ export default function App() {
             '/assets/leaders/bukalamu_salafa.jpg',
             '/assets/leaders/muhammed_etiawu_joshua.jpg',
             '/assets/leaders/wasswa_ashraf.jpg',
+            '/assets/leaders_2024/bogere_sharif.jpg',
+            '/assets/leaders_2024/kemba_aisha.jpg',
+            '/assets/leaders_2024/wasswa_ashiraf_2024.jpg',
+            '/assets/leaders_2024/muduwa_aisha.jpg',
+            '/assets/leaders_2024/mungoma_abdul.jpg',
+            '/assets/leaders_2024/namuganza_khadija.jpg',
+            '/assets/leaders_2024/ahmed_sadat_2024.jpg',
+            '/assets/leaders_2024/mulyani_huzaima.jpg',
+            '/assets/leaders_2024/kayuuyu_ashiraf.jpg',
+            '/assets/leaders_2024/namaganda_lukiya.jpg',
+            '/assets/leaders_2024/ssemakula_ashiraf.jpg',
+            '/assets/leaders_2024/nabirye_rahmah.jpg',
+            '/assets/leaders_2024/mugwabi_musa.jpg',
+            '/assets/leaders_2024/tushabe_zaidi.jpg',
+            '/assets/leaders_2024/imran_gadaffi.jpg',
+            '/assets/leaders_2024/ssebutinde_kareem.jpg',
+            '/assets/leaders_2024/ssentumbwe_hamis.jpg',
+            '/assets/leaders_2024/wephukulu_edrisa.jpg',
+            '/assets/leaders_2024/mafabi_abdallah.jpg',
             '/manifest.webmanifest',
           ];
           await Promise.all(
@@ -289,6 +308,7 @@ export default function App() {
           onDeleteDonation={store.deleteDonation}
           onAddLiveFeed={store.addLiveFeedItem}
           onUpdateLiveFeed={store.updateLiveFeedItem}
+          onUploadLiveFeedVideo={store.uploadLiveFeedVideo}
           onToggleLiveFeed={store.toggleLiveFeedStatus}
           onDeleteLiveFeed={store.deleteLiveFeedItem}
           onUpdateWhatsappGroup={store.updateWhatsappGroup}

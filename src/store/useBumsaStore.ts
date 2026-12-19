@@ -27,6 +27,7 @@ import {
   Donation,
   EmailNotificationRecord,
   LeaderProfile,
+  LiveFeedCategory,
   LiveFeedItem,
   Member,
   MemberGender,
@@ -39,7 +40,7 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
-const CURRENT_SCHEMA_VERSION = 14;
+const CURRENT_SCHEMA_VERSION = 16;
 const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
 const DEFAULT_PRIMARY_ADMIN_EMAIL = 'sadatiahmed18@gmail.com';
 const DEFAULT_PRIMARY_ADMIN_NAME = 'Ahmed Sadati';
@@ -93,6 +94,96 @@ function normalizeLeaderCorrections(list: LeaderProfile[]): {
     return next;
   });
   return {leaders, changed};
+}
+
+function normalizeScheduleCorrections(
+  events: BumsaEvent[],
+  liveFeed: LiveFeedItem[]
+): {events: BumsaEvent[]; liveFeed: LiveFeedItem[]; changed: boolean} {
+  let changed = false;
+
+  const nextEvents = events.map((ev) => {
+    const titleLower = (ev.title ?? '').toLowerCase();
+    const isFridayNightDarasa =
+      ev.id === 'evt-3' || titleLower.includes('friday night darasa');
+    if (
+      isFridayNightDarasa &&
+      (ev.startTime === '19:45' ||
+        ev.endTime === '21:15' ||
+        !(ev.venue ?? '').toLowerCase().includes('masajid noor'))
+    ) {
+      changed = true;
+      return {
+        ...ev,
+        title: 'Friday Night Darasa at Masajid Noor (TC Mosque, Nagongera)',
+        startTime: '19:20',
+        endTime: '20:10',
+        venue: 'Masajid Noor (TC Mosque, Nagongera Town Council)',
+        description:
+          "Weekly Friday night Darasa held at Masajid Noor, the Town Council mosque in Nagongera, from 7:20 PM to 8:10 PM, converging all Muslims in BUMSA and all Muslims of Nagongera Town Council, led by the Da'wah Department.",
+      };
+    }
+
+    const isSundayDarasa =
+      ev.id === 'evt-4' || titleLower.includes('weekly sunday darasa');
+    if (
+      isSundayDarasa &&
+      (ev.startTime === '16:00' || ev.endTime === '17:45')
+    ) {
+      changed = true;
+      return {
+        ...ev,
+        startTime: '08:50',
+        endTime: '12:00',
+        description:
+          "Weekly Sunday Islamic Darasa and Quran/Fiqh study circle from 8:50 AM until noon (12:00 PM), led by the BUMSA Nagongera Da'wah Department.",
+      };
+    }
+
+    return ev;
+  });
+
+  const nextLiveFeed = liveFeed.map((item) => {
+    const titleLower = (item.title ?? '').toLowerCase();
+    const msgLower = (item.message ?? '').toLowerCase();
+
+    if (
+      item.id === 'feed-1' ||
+      (titleLower.includes('friday night') && !msgLower.includes('masajid noor'))
+    ) {
+      if (
+        !msgLower.includes('masajid noor') ||
+        !msgLower.includes('7:20 pm') ||
+        !msgLower.includes('8:10 pm')
+      ) {
+        changed = true;
+        return {
+          ...item,
+          title: 'Friday Sermons & Friday Night Darasa at Masajid Noor — Nagongera',
+          message:
+            'Assalamu Alaikum! Join the Campus Mosque daily for the five congregational prayers, Friday Sermons (1:00 PM), and Friday Night Darasa at Masajid Noor (the TC Mosque in Nagongera) from 7:20 PM to 8:10 PM, converging all BUMSA and Town Muslims.',
+        };
+      }
+    }
+
+    if (
+      item.id === 'feed-2' ||
+      (titleLower.includes('sunday darasa') && msgLower.includes('4:00 pm'))
+    ) {
+      if (msgLower.includes('4:00 pm') || !msgLower.includes('8:50 am')) {
+        changed = true;
+        return {
+          ...item,
+          message:
+            "Every Sunday from 8:50 AM till noon (12:00 PM EAT), join the Da'wah Department at Nagongera Campus Mosque for weekly Tafsir, Fiqh, and Quran revision.",
+        };
+      }
+    }
+
+    return item;
+  });
+
+  return {events: nextEvents, liveFeed: nextLiveFeed, changed};
 }
 
 function reindexLeadersByTerm(list: LeaderProfile[]): LeaderProfile[] {
@@ -424,6 +515,7 @@ function loadDatabase(): BumsaDatabaseState {
     const needsV12 = storedVersion < 12;
     const needsV13 = storedVersion < 13;
     const needsV14 = storedVersion < 14;
+    const needsV15 = storedVersion < 15;
 
     const rawAccounts = Array.isArray(parsed.accounts) ? parsed.accounts : defaults.accounts;
     const rawMembers = Array.isArray(parsed.members) ? parsed.members : defaults.members;
@@ -475,8 +567,8 @@ function loadDatabase(): BumsaDatabaseState {
       const existingName = existing.fullName.trim().toLowerCase().replace(/\s+/g, ' ');
       const seedName = seedLdr.fullName.trim().toLowerCase().replace(/\s+/g, ' ');
       const sameTermOrCurrent =
-        !existing.term ||
-        normalizeTermKey(existing.term) === normalizeTermKey(seedLdr.term);
+        normalizeTermKey(existing.term || DEFAULT_LEADERSHIP_TERM) ===
+        normalizeTermKey(seedLdr.term);
       if (existingName === seedName && sameTermOrCurrent) return true;
       if (
         seedLdr.id === 'ldr-2026-chairperson' &&
@@ -497,10 +589,10 @@ function loadDatabase(): BumsaDatabaseState {
       return false;
     };
 
-    const leadersWithV7 = needsV7 || needsV8 || needsV9 || needsV10 || needsV11 || needsV12 || needsV13 || needsV14
+    const leadersWithV7 = needsV7 || needsV8 || needsV9 || needsV10 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15
       ? [
           ...baseLeaders.map((existing) => {
-            if (!needsV8 && !needsV9 && !needsV10 && !needsV11 && !needsV12 && !needsV13 && !needsV14) return existing;
+            if (!needsV8 && !needsV9 && !needsV10 && !needsV11 && !needsV12 && !needsV13 && !needsV14 && !needsV15) return existing;
             const matchedSeed = INITIAL_LEADERS.find((seedLdr) =>
               matchSeedLeader(existing, seedLdr)
             );
@@ -590,6 +682,11 @@ function loadDatabase(): BumsaDatabaseState {
         )
       : [];
 
+    const normalizedSchedule = normalizeScheduleCorrections(
+      migratedEvents,
+      migratedLiveFeed
+    );
+
     return {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       primaryAdminName,
@@ -597,7 +694,7 @@ function loadDatabase(): BumsaDatabaseState {
       adminPasscode: validFiveDigitPasscode,
       delegatedAdmins,
       members: reconciled.members,
-      events: migratedEvents,
+      events: normalizedSchedule.events,
       donations: Array.isArray(parsed.donations) ? parsed.donations : defaults.donations,
       announcements: migratedAnnouncements,
       reminders: migratedReminders,
@@ -607,7 +704,7 @@ function loadDatabase(): BumsaDatabaseState {
           ? parsed.currentLeadershipTerm.trim()
           : DEFAULT_LEADERSHIP_TERM,
       accounts: reconciled.accounts,
-      liveFeed: migratedLiveFeed,
+      liveFeed: normalizedSchedule.liveFeed,
       whatsappGroups: migratedGroups,
       adminNotifications: Array.isArray(parsed.adminNotifications)
         ? parsed.adminNotifications
@@ -871,15 +968,18 @@ export function useBumsaStore() {
     async (options?: {force?: boolean}): Promise<{ok: boolean; updated: boolean; message: string}> => {
       const force = Boolean(options?.force);
 
-      // Always apply local leader corrections unconditionally
+      // Always apply local leader & schedule corrections unconditionally
       let localFixed = false;
       setDb((prev) => {
         const normalized = normalizeLeaderCorrections(prev.leaders);
-        if (!normalized.changed) return prev;
+        const normalizedSched = normalizeScheduleCorrections(prev.events, prev.liveFeed);
+        if (!normalized.changed && !normalizedSched.changed) return prev;
         localFixed = true;
         return {
           ...prev,
           leaders: normalized.leaders,
+          events: normalizedSched.events,
+          liveFeed: normalizedSched.liveFeed,
         };
       });
 
@@ -989,6 +1089,17 @@ export function useBumsaStore() {
               : incomingLeaders;
           const mergedLeaders = normalizeLeaderCorrections(mergedRawLeaders).leaders;
 
+          const rawIncomingEvents = Array.isArray(remote.events)
+            ? (remote.events as BumsaEvent[])
+            : prev.events;
+          const rawIncomingFeed = Array.isArray(remote.liveFeed)
+            ? (remote.liveFeed as LiveFeedItem[])
+            : prev.liveFeed;
+          const normalizedIncomingSchedule = normalizeScheduleCorrections(
+            rawIncomingEvents,
+            rawIncomingFeed
+          );
+
           const nextPublicState: Omit<ServerPublicState, 'initialized' | 'updatedAt'> = {
             version: prev.schemaVersion,
             currentLeadershipTerm:
@@ -997,18 +1108,14 @@ export function useBumsaStore() {
                 ? remote.currentLeadershipTerm.trim()
                 : prev.currentLeadershipTerm,
             leaders: mergedLeaders,
-            events: Array.isArray(remote.events)
-              ? (remote.events as BumsaEvent[])
-              : prev.events,
+            events: normalizedIncomingSchedule.events,
             announcements: Array.isArray(remote.announcements)
               ? (remote.announcements as Announcement[])
               : prev.announcements,
             reminders: Array.isArray(remote.reminders)
               ? (remote.reminders as DailyReminder[])
               : prev.reminders,
-            liveFeed: Array.isArray(remote.liveFeed)
-              ? (remote.liveFeed as LiveFeedItem[])
-              : prev.liveFeed,
+            liveFeed: normalizedIncomingSchedule.liveFeed,
             whatsappGroups: Array.isArray(remote.whatsappGroups)
               ? (remote.whatsappGroups as WhatsappGroup[])
               : prev.whatsappGroups,
@@ -1909,6 +2016,8 @@ export function useBumsaStore() {
       regNumber?: string;
       memberId?: string;
       accountId?: string;
+      leaderId?: string;
+      leaderTitle?: string;
       customPasscode?: string;
     }): {ok: boolean; error?: string; record?: DelegatedAdminRecord} => {
       if (!adminSession?.isPrimaryAdmin) {
@@ -1916,7 +2025,7 @@ export function useBumsaStore() {
       }
       const cleanEmail = input.email.trim().toLowerCase();
       if (!cleanEmail || !cleanEmail.includes('@')) {
-        return {ok: false, error: 'Registered student must have a valid email address.'};
+        return {ok: false, error: 'Enter a valid email address for Admin login.'};
       }
       if (cleanEmail === db.primaryAdminEmail.trim().toLowerCase()) {
         return {ok: false, error: 'This email already belongs to the Primary Admin.'};
@@ -1930,16 +2039,21 @@ export function useBumsaStore() {
         customCode || String(Math.floor(10000 + Math.random() * 90000));
 
       const existing = db.delegatedAdmins.find(
-        (d) => d.email.trim().toLowerCase() === cleanEmail
+        (d) =>
+          d.email.trim().toLowerCase() === cleanEmail ||
+          (input.leaderId && d.leaderId === input.leaderId)
       );
 
       const record: DelegatedAdminRecord = existing
         ? {
             ...existing,
             fullName: input.fullName.trim(),
+            email: cleanEmail,
             regNumber: input.regNumber?.trim().toUpperCase() || existing.regNumber,
             memberId: input.memberId || existing.memberId,
             accountId: input.accountId || existing.accountId,
+            leaderId: input.leaderId || existing.leaderId,
+            leaderTitle: input.leaderTitle || existing.leaderTitle,
             passcode: issuedPasscode,
             assignedAt: formatEatTimestamp(),
             assignedBy: adminSession.fullName,
@@ -1952,10 +2066,13 @@ export function useBumsaStore() {
             passcode: issuedPasscode,
             memberId: input.memberId,
             accountId: input.accountId,
+            leaderId: input.leaderId,
+            leaderTitle: input.leaderTitle,
             assignedAt: formatEatTimestamp(),
             assignedBy: adminSession.fullName,
           };
 
+      const roleLabel = input.leaderTitle ? ` (${input.leaderTitle})` : '';
       const adminInviteEmail: EmailNotificationRecord = {
         id: makeId('email'),
         recipientEmail: cleanEmail,
@@ -1964,13 +2081,13 @@ export function useBumsaStore() {
         body: [
           `Assalamu Alaikum Warahmatullahi Wabarakatuh ${record.fullName},`,
           '',
-          `You have been appointed as a Delegated Association Admin for BUMSA Nagongera Campus by ${adminSession.fullName}.`,
+          `You have been appointed as a Delegated Association Admin${roleLabel} for BUMSA Nagongera Campus by ${adminSession.fullName}.`,
           '',
           `Admin Login Email: ${cleanEmail}`,
           `5-Digit Admin Passcode: ${issuedPasscode}`,
           `Issued At: ${record.assignedAt}`,
           '',
-          'To open the Admin Dashboard, tap Admin Dashboard and enter ONLY your Admin Email and 5-digit Passcode above.',
+          'To open the Admin Dashboard, tap Admin Login and enter ONLY your Admin Email and 5-digit Passcode above.',
           'Please keep this 5-digit passcode confidential.',
         ].join('\n'),
         sentAt: record.assignedAt,
@@ -1988,12 +2105,21 @@ export function useBumsaStore() {
         accounts: prev.accounts.map((acc) =>
           acc.email.trim().toLowerCase() === cleanEmail ? {...acc, role: 'admin'} : acc
         ),
+        leaders: input.leaderId
+          ? prev.leaders.map((l) =>
+              l.id === input.leaderId ? {...l, email: l.email?.trim() || cleanEmail} : l
+            )
+          : prev.leaders,
         emailNotifications: [adminInviteEmail, ...prev.emailNotifications].slice(0, 100),
         auditLogs: appendLog(
           prev,
           adminSession.fullName,
-          existing ? 'Updated Delegated Admin Passcode' : 'Appointed Student as Admin',
-          `${record.fullName} (${cleanEmail})`
+          existing
+            ? 'Updated Delegated Admin Passcode'
+            : input.leaderId
+              ? 'Appointed Executive Member as Admin'
+              : 'Appointed Student as Admin',
+          `${record.fullName}${roleLabel} (${cleanEmail})`
         ),
       }));
 
@@ -2482,10 +2608,77 @@ export function useBumsaStore() {
     [isAdminAuthenticated, adminActorName, appendLog]
   );
 
+  const uploadLiveFeedVideo = useCallback(
+    async (file: File): Promise<{ok: boolean; url?: string; error?: string}> => {
+      if (!isAdminAuthenticated || !activeAdminAuth) {
+        return {ok: false, error: 'Admin sign-in required to upload videos.'};
+      }
+      const allowed = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
+      const mimeType = file.type.trim().toLowerCase();
+      if (!allowed.has(mimeType)) {
+        return {ok: false, error: 'Please choose an MP4, WebM, or MOV video file.'};
+      }
+      if (file.size > 15 * 1024 * 1024) {
+        return {
+          ok: false,
+          error: 'Video must be 15 MB or smaller. For longer videos, paste a YouTube or video link.',
+        };
+      }
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read video file.'));
+        reader.onload = () => resolve(String(reader.result ?? ''));
+        reader.readAsDataURL(file);
+      });
+
+      if (typeof navigator !== 'undefined' && navigator.onLine) {
+        try {
+          const res = await fetch('/api/media', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+              auth: activeAdminAuth,
+              mimeType,
+              dataUrl,
+            }),
+          });
+          const json = (await res.json()) as {ok?: boolean; url?: string; error?: string};
+          if (res.ok && json.ok && json.url) {
+            return {ok: true, url: json.url};
+          }
+          return {ok: false, error: json.error || 'Video upload failed.'};
+        } catch {
+          // Fall through to small offline data URL fallback
+        }
+      }
+
+      if (file.size <= 1.8 * 1024 * 1024) {
+        return {ok: true, url: dataUrl};
+      }
+      return {
+        ok: false,
+        error: 'Connect to the internet to upload videos larger than 1.8 MB, or paste a video link.',
+      };
+    },
+    [isAdminAuthenticated, activeAdminAuth]
+  );
+
   const updateLiveFeedItem = useCallback(
     (
       feedId: string,
-      patch: {title?: string; message?: string; imageDataUrl?: string | null}
+      patch: {
+        title?: string;
+        category?: LiveFeedCategory;
+        message?: string;
+        eventVenue?: string | null;
+        eventTime?: string | null;
+        streamUrl?: string | null;
+        videoUrl?: string | null;
+        videoDataUrl?: string | null;
+        imageDataUrl?: string | null;
+        photoGallery?: string[] | null;
+      }
     ) => {
       if (!isAdminAuthenticated) return;
       setDb((prev) => ({
@@ -2496,14 +2689,39 @@ export function useBumsaStore() {
             patch.imageDataUrl === undefined
               ? f.imageDataUrl
               : patch.imageDataUrl || undefined;
+          const nextGallery =
+            patch.photoGallery === undefined
+              ? f.photoGallery
+              : patch.photoGallery && patch.photoGallery.length > 0
+                ? patch.photoGallery
+                : undefined;
+          const nextVideoData =
+            patch.videoDataUrl === undefined
+              ? f.videoDataUrl
+              : patch.videoDataUrl || undefined;
+          const nextVideoUrl =
+            patch.videoUrl === undefined ? f.videoUrl : patch.videoUrl || undefined;
+          const nextStreamUrl =
+            patch.streamUrl === undefined ? f.streamUrl : patch.streamUrl || undefined;
+          const nextVenue =
+            patch.eventVenue === undefined ? f.eventVenue : patch.eventVenue || undefined;
+          const nextTime =
+            patch.eventTime === undefined ? f.eventTime : patch.eventTime || undefined;
           return {
             ...f,
             title: patch.title !== undefined ? patch.title : f.title,
+            category: patch.category !== undefined ? patch.category : f.category,
             message: patch.message !== undefined ? patch.message : f.message,
+            eventVenue: nextVenue,
+            eventTime: nextTime,
+            streamUrl: nextStreamUrl,
+            videoUrl: nextVideoUrl,
+            videoDataUrl: nextVideoData,
             imageDataUrl: nextImg,
+            photoGallery: nextGallery,
           };
         }),
-        auditLogs: appendLog(prev, adminActorName, 'Updated Live Feed Post / Image', feedId),
+        auditLogs: appendLog(prev, adminActorName, 'Updated Live Feed Post / Media', feedId),
       }));
     },
     [isAdminAuthenticated, adminActorName, appendLog]
@@ -3224,6 +3442,7 @@ export function useBumsaStore() {
     markAllAdminNotificationsRead,
     addLiveFeedItem,
     updateLiveFeedItem,
+    uploadLiveFeedVideo,
     toggleLiveFeedStatus,
     deleteLiveFeedItem,
     updateWhatsappGroup,
