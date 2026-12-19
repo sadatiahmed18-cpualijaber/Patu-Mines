@@ -75,7 +75,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 16,
+      version: 17,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],

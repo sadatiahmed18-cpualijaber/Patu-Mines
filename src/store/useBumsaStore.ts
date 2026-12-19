@@ -16,6 +16,13 @@ import {
 } from '../data/seedData';
 import {AboutBookPage} from '../data/aboutAndConstitution';
 import {
+  extractTermStartYear,
+  isYearCoordinator,
+  parseYearNumber,
+  progressCurrentCoordinators,
+  syncCoordinatorRoleToYear,
+} from '../utils/leadershipHelpers';
+import {
   AdminNotification,
   AdminSessionInfo,
   Announcement,
@@ -40,7 +47,7 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
-const CURRENT_SCHEMA_VERSION = 16;
+const CURRENT_SCHEMA_VERSION = 17;
 const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
 const DEFAULT_PRIMARY_ADMIN_EMAIL = 'sadatiahmed18@gmail.com';
 const DEFAULT_PRIMARY_ADMIN_NAME = 'Ahmed Sadati';
@@ -184,6 +191,39 @@ function normalizeScheduleCorrections(
   });
 
   return {events: nextEvents, liveFeed: nextLiveFeed, changed};
+}
+
+const STALE_SEED_ANNOUNCEMENT_AUTHORS = new Set([
+  'shk. ahmed sadati',
+  'nabirye mariam fatuma',
+  'waiswa hamza muzamil',
+  'kato sulaiman hassan',
+]);
+
+function normalizeSeededAnnouncements(
+  announcements: Announcement[]
+): {announcements: Announcement[]; changed: boolean} {
+  let changed = false;
+  const seedById = new Map(INITIAL_ANNOUNCEMENTS.map((a) => [a.id, a]));
+  const next = announcements.map((ann) => {
+    const seed = seedById.get(ann.id);
+    if (!seed) return ann;
+    const authorLower = (ann.authorName ?? '').trim().toLowerCase();
+    const needsLink =
+      !ann.concernedLeaderIds?.length ||
+      STALE_SEED_ANNOUNCEMENT_AUTHORS.has(authorLower);
+    if (!needsLink) return ann;
+    changed = true;
+    return {
+      ...ann,
+      authorName: seed.authorName,
+      authorRole: seed.authorRole,
+      leadershipTerm: seed.leadershipTerm,
+      concernedLeaderIds: seed.concernedLeaderIds,
+      body: STALE_SEED_ANNOUNCEMENT_AUTHORS.has(authorLower) ? seed.body : ann.body,
+    };
+  });
+  return {announcements: next, changed};
 }
 
 function reindexLeadersByTerm(list: LeaderProfile[]): LeaderProfile[] {
@@ -682,6 +722,17 @@ function loadDatabase(): BumsaDatabaseState {
         )
       : [];
 
+    const effectiveTerm =
+      typeof parsed.currentLeadershipTerm === 'string' && parsed.currentLeadershipTerm.trim()
+        ? parsed.currentLeadershipTerm.trim()
+        : DEFAULT_LEADERSHIP_TERM;
+    const progressedLeaders = progressCurrentCoordinators(
+      migratedLeaders,
+      effectiveTerm
+    ).leaders;
+    const normalizedAnnouncements = normalizeSeededAnnouncements(
+      migratedAnnouncements
+    ).announcements;
     const normalizedSchedule = normalizeScheduleCorrections(
       migratedEvents,
       migratedLiveFeed
@@ -696,13 +747,10 @@ function loadDatabase(): BumsaDatabaseState {
       members: reconciled.members,
       events: normalizedSchedule.events,
       donations: Array.isArray(parsed.donations) ? parsed.donations : defaults.donations,
-      announcements: migratedAnnouncements,
+      announcements: normalizedAnnouncements,
       reminders: migratedReminders,
-      leaders: migratedLeaders,
-      currentLeadershipTerm:
-        typeof parsed.currentLeadershipTerm === 'string' && parsed.currentLeadershipTerm.trim()
-          ? parsed.currentLeadershipTerm.trim()
-          : DEFAULT_LEADERSHIP_TERM,
+      leaders: progressedLeaders,
+      currentLeadershipTerm: effectiveTerm,
       accounts: reconciled.accounts,
       liveFeed: normalizedSchedule.liveFeed,
       whatsappGroups: migratedGroups,
@@ -968,18 +1016,31 @@ export function useBumsaStore() {
     async (options?: {force?: boolean}): Promise<{ok: boolean; updated: boolean; message: string}> => {
       const force = Boolean(options?.force);
 
-      // Always apply local leader & schedule corrections unconditionally
+      // Always apply local leader, coordinator progression, announcement & schedule corrections
       let localFixed = false;
       setDb((prev) => {
         const normalized = normalizeLeaderCorrections(prev.leaders);
+        const progressed = progressCurrentCoordinators(
+          normalized.leaders,
+          prev.currentLeadershipTerm
+        );
         const normalizedSched = normalizeScheduleCorrections(prev.events, prev.liveFeed);
-        if (!normalized.changed && !normalizedSched.changed) return prev;
+        const normalizedAnn = normalizeSeededAnnouncements(prev.announcements);
+        if (
+          !normalized.changed &&
+          !progressed.changed &&
+          !normalizedSched.changed &&
+          !normalizedAnn.changed
+        ) {
+          return prev;
+        }
         localFixed = true;
         return {
           ...prev,
-          leaders: normalized.leaders,
+          leaders: progressed.leaders,
           events: normalizedSched.events,
           liveFeed: normalizedSched.liveFeed,
+          announcements: normalizedAnn.announcements,
         };
       });
 
@@ -1087,7 +1148,15 @@ export function useBumsaStore() {
                   ].sort((a, b) => a.rankOrder - b.rankOrder)
                 )
               : incomingLeaders;
-          const mergedLeaders = normalizeLeaderCorrections(mergedRawLeaders).leaders;
+          const nextTerm =
+            typeof remote.currentLeadershipTerm === 'string' &&
+            remote.currentLeadershipTerm.trim()
+              ? remote.currentLeadershipTerm.trim()
+              : prev.currentLeadershipTerm;
+          const mergedLeaders = progressCurrentCoordinators(
+            normalizeLeaderCorrections(mergedRawLeaders).leaders,
+            nextTerm
+          ).leaders;
 
           const rawIncomingEvents = Array.isArray(remote.events)
             ? (remote.events as BumsaEvent[])
@@ -1099,19 +1168,19 @@ export function useBumsaStore() {
             rawIncomingEvents,
             rawIncomingFeed
           );
+          const rawIncomingAnnouncements = Array.isArray(remote.announcements)
+            ? (remote.announcements as Announcement[])
+            : prev.announcements;
+          const normalizedIncomingAnnouncements = normalizeSeededAnnouncements(
+            rawIncomingAnnouncements
+          ).announcements;
 
           const nextPublicState: Omit<ServerPublicState, 'initialized' | 'updatedAt'> = {
             version: prev.schemaVersion,
-            currentLeadershipTerm:
-              typeof remote.currentLeadershipTerm === 'string' &&
-              remote.currentLeadershipTerm.trim()
-                ? remote.currentLeadershipTerm.trim()
-                : prev.currentLeadershipTerm,
+            currentLeadershipTerm: nextTerm,
             leaders: mergedLeaders,
             events: normalizedIncomingSchedule.events,
-            announcements: Array.isArray(remote.announcements)
-              ? (remote.announcements as Announcement[])
-              : prev.announcements,
+            announcements: normalizedIncomingAnnouncements,
             reminders: Array.isArray(remote.reminders)
               ? (remote.reminders as DailyReminder[])
               : prev.reminders,
@@ -3026,10 +3095,11 @@ export function useBumsaStore() {
       setDb((prev) => ({
         ...prev,
         currentLeadershipTerm: cleanTerm,
+        leaders: progressCurrentCoordinators(prev.leaders, cleanTerm).leaders,
         auditLogs: appendLog(
           prev,
           adminActorName,
-          'Changed Active Leadership Academic Year (Former Posts Kept)',
+          'Changed Active Leadership Academic Year (Coordinators Updated)',
           cleanTerm
         ),
       }));
@@ -3130,11 +3200,36 @@ export function useBumsaStore() {
         const existing = prev.leaders.find((l) => l.id === leaderId);
         if (!existing) return prev;
 
-        const updatedItem: LeaderProfile = {
+        const targetTerm = (patch.term ?? existing.term).trim() || DEFAULT_LEADERSHIP_TERM;
+        let updatedItem: LeaderProfile = {
           ...existing,
           ...patch,
-          term: (patch.term ?? existing.term).trim() || DEFAULT_LEADERSHIP_TERM,
+          term: targetTerm,
         };
+
+        // If a Year Coordinator's yearOfStudy is updated directly, automatically advance their title/role too
+        if (isYearCoordinator(updatedItem)) {
+          const patchedYear = patch.yearOfStudy ? parseYearNumber(patch.yearOfStudy) : null;
+          const existingYear =
+            parseYearNumber(existing.yearOfStudy) ?? parseYearNumber(existing.title);
+          if (patchedYear !== null && patchedYear !== existingYear) {
+            updatedItem = {
+              ...syncCoordinatorRoleToYear(updatedItem, patchedYear),
+              coordinatorBaseYear: patchedYear,
+              coordinatorBaseTermStartYear: extractTermStartYear(targetTerm),
+            };
+          } else if (patch.title) {
+            const titleYear = parseYearNumber(patch.title);
+            if (titleYear !== null) {
+              updatedItem = {
+                ...updatedItem,
+                yearOfStudy: `Year ${titleYear}`,
+                coordinatorBaseYear: titleYear,
+                coordinatorBaseTermStartYear: extractTermStartYear(targetTerm),
+              };
+            }
+          }
+        }
         const targetKey = normalizeTermKey(updatedItem.term);
         const sameTermWithout = [...prev.leaders]
           .filter((l) => l.id !== leaderId && normalizeTermKey(l.term) === targetKey)

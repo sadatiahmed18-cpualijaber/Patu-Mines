@@ -1,10 +1,14 @@
 import React, {useMemo, useState} from 'react';
 import {CalendarCheck, ChevronLeft, ChevronRight, MapPin, User} from 'lucide-react';
-import {BumsaEvent, EventCategory, StudentAccount} from '../types/bumsa';
+import {BumsaEvent, EventCategory, LeaderProfile, StudentAccount} from '../types/bumsa';
 import {getHijriDateParts} from '../utils/islamicMath';
+import {resolveEventLeaders} from '../utils/leadershipHelpers';
+import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 
 interface IslamicCalendarEventsViewProps {
   events: BumsaEvent[];
+  leaders?: LeaderProfile[];
+  currentLeadershipTerm?: string;
   currentUser: StudentAccount | null;
   onToggleRsvp: (eventId: string) => void;
   onNavigateAccount: () => void;
@@ -22,6 +26,8 @@ const EVENT_FILTERS: ('All' | EventCategory)[] = [
 
 export const IslamicCalendarEventsView: React.FC<IslamicCalendarEventsViewProps> = ({
   events,
+  leaders = [],
+  currentLeadershipTerm = '2026 / 2027',
   currentUser,
   onToggleRsvp,
   onNavigateAccount,
@@ -285,6 +291,13 @@ export const IslamicCalendarEventsView: React.FC<IslamicCalendarEventsViewProps>
                       <span>Speaker / Lead: {evt.speaker}</span>
                     </p>
                   </div>
+                  {leaders.length > 0 && (
+                    <ConcernedLeadersStrip
+                      leaders={resolveEventLeaders(evt, leaders, currentLeadershipTerm)}
+                      label={`In Charge (${currentLeadershipTerm})`}
+                      compact
+                    />
+                  )}
                 </div>
 
                 <div className="pt-4 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-4">

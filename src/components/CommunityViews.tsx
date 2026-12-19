@@ -26,12 +26,19 @@ import {
   WhatsappGroup,
 } from '../types/bumsa';
 import {getFeedPhotos, getYouTubeEmbedUrl} from '../utils/mediaHelpers';
+import {
+  resolveAnnouncementLeaders,
+  resolveLiveFeedLeaders,
+} from '../utils/leadershipHelpers';
+import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 
 interface AnnouncementsAndRemindersProps {
   announcements: Announcement[];
   reminders: DailyReminder[];
   liveFeed: LiveFeedItem[];
   whatsappGroups: WhatsappGroup[];
+  leaders: LeaderProfile[];
+  currentLeadershipTerm?: string;
   currentUser: StudentAccount | null;
   onToggleSaveReminder: (id: string) => void;
 }
@@ -50,6 +57,8 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
   reminders,
   liveFeed,
   whatsappGroups,
+  leaders,
+  currentLeadershipTerm = '2026 / 2027',
   currentUser,
   onToggleSaveReminder,
 }) => {
@@ -223,6 +232,12 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                   {item.message}
                 </p>
 
+                <ConcernedLeadersStrip
+                  leaders={resolveLiveFeedLeaders(item, leaders, currentLeadershipTerm)}
+                  label={`Concerned Leaders (${currentLeadershipTerm})`}
+                  compact
+                />
+
                 <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
                   <span>Posted by {item.postedBy}</span>
                   {mediaLink && (
@@ -369,30 +384,47 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                 No announcements found under this category.
               </div>
             ) : (
-              sortedAnnouncements.map((item) => (
-                <article
-                  key={item.id}
-                  className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
-                >
-                  <div className="flex items-center justify-between gap-4 text-xs text-stone-500 dark:text-zinc-400">
-                    <span className="flex items-center gap-1.5">
-                      {item.pinned && (
-                        <Pin className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
-                      )}
-                      {item.category} · {item.publishedAt}
-                    </span>
-                    <span>
-                      {item.authorName} · {item.authorRole}
-                    </span>
-                  </div>
-                  <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
-                    {item.body}
-                  </p>
-                </article>
-              ))
+              sortedAnnouncements.map((item) => {
+                const concerned = resolveAnnouncementLeaders(
+                  item,
+                  leaders,
+                  currentLeadershipTerm
+                );
+                const leadAuthor = concerned[0];
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                      <span className="flex items-center gap-1.5">
+                        {item.pinned && (
+                          <Pin className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
+                        )}
+                        {item.category} · {item.publishedAt}
+                      </span>
+                      <span className="font-medium text-stone-600 dark:text-zinc-300">
+                        {leadAuthor
+                          ? `${leadAuthor.fullName} · ${leadAuthor.title}`
+                          : `${item.authorName} · ${item.authorRole}`}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+                      {item.body}
+                    </p>
+                    <div className="pt-2 border-t border-stone-200 dark:border-zinc-800">
+                      <ConcernedLeadersStrip
+                        leaders={concerned}
+                        label={`Concerned Leaders · ${currentLeadershipTerm}`}
+                        compact
+                      />
+                    </div>
+                  </article>
+                );
+              })
             )}
           </div>
         </section>

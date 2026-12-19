@@ -226,6 +226,8 @@ export default function App() {
       {activeSection === 'calendar' && (
         <IslamicCalendarEventsView
           events={store.db.events}
+          leaders={store.db.leaders}
+          currentLeadershipTerm={store.db.currentLeadershipTerm}
           currentUser={store.currentUser}
           onToggleRsvp={(eventId) => store.toggleEventRsvp(eventId)}
           onNavigateAccount={() => setActiveSection('account')}
@@ -237,6 +239,8 @@ export default function App() {
           reminders={store.db.reminders}
           liveFeed={store.db.liveFeed}
           whatsappGroups={store.db.whatsappGroups}
+          leaders={store.db.leaders}
+          currentLeadershipTerm={store.db.currentLeadershipTerm}
           currentUser={store.currentUser}
           onToggleSaveReminder={store.toggleSavedReminder}
         />

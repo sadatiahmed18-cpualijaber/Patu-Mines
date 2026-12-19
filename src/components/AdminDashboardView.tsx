@@ -58,6 +58,10 @@ import {
 } from '../types/bumsa';
 import {readAndResizeImageFile} from '../utils/imageResize';
 import {getFeedPhotos} from '../utils/mediaHelpers';
+import {
+  getCurrentTermLeaders,
+  resolveAnnouncementLeaders,
+} from '../utils/leadershipHelpers';
 
 interface AdminDashboardViewProps {
   db: BumsaDatabaseState;
@@ -345,6 +349,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [annCat, setAnnCat] = useState<AnnouncementCategory>('Official');
   const [annBody, setAnnBody] = useState('');
   const [annPinned, setAnnPinned] = useState(false);
+  const [annLeaderIds, setAnnLeaderIds] = useState<string[]>([]);
 
   // Create Reminder state
   const [remTitle, setRemTitle] = useState('');
@@ -2249,17 +2254,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!annTitle.trim() || !annBody.trim()) return;
+                const currentLeaders = getCurrentTermLeaders(
+                  db.leaders,
+                  db.currentLeadershipTerm
+                );
+                const selectedLeaders = currentLeaders.filter((l) =>
+                  annLeaderIds.includes(l.id)
+                );
+                const leadAuthor = selectedLeaders[0];
                 onAddAnnouncement({
                   title: annTitle.trim(),
                   body: annBody.trim(),
                   category: annCat,
-                  authorName: adminSession.fullName,
-                  authorRole: 'Association Admin',
+                  authorName: leadAuthor ? leadAuthor.fullName : adminSession.fullName,
+                  authorRole: leadAuthor ? leadAuthor.title : 'Association Admin',
+                  leadershipTerm: db.currentLeadershipTerm,
+                  concernedLeaderIds:
+                    annLeaderIds.length > 0 ? annLeaderIds : undefined,
                   pinned: annPinned,
                 });
                 setAnnTitle('');
                 setAnnBody('');
                 setAnnPinned(false);
+                setAnnLeaderIds([]);
               }}
               className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4"
             >
@@ -2304,6 +2321,51 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 placeholder="Announcement message..."
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
               />
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-stone-700 dark:text-zinc-200">
+                    Concerned Leaders ({db.currentLeadershipTerm})
+                  </p>
+                  {annLeaderIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setAnnLeaderIds([])}
+                      className="text-[11px] font-medium text-[#14532D] dark:text-emerald-400 hover:underline"
+                    >
+                      Auto-match instead
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                  Select the office bearers concerned with this announcement, or leave unselected
+                  to automatically show the relevant current-year leaders.
+                </p>
+                <div className="max-h-40 overflow-y-auto flex flex-wrap gap-1.5 p-2 rounded-lg border border-stone-200 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900/60">
+                  {getCurrentTermLeaders(db.leaders, db.currentLeadershipTerm).map((ldr) => {
+                    const checked = annLeaderIds.includes(ldr.id);
+                    return (
+                      <button
+                        key={ldr.id}
+                        type="button"
+                        onClick={() =>
+                          setAnnLeaderIds((prev) =>
+                            prev.includes(ldr.id)
+                              ? prev.filter((id) => id !== ldr.id)
+                              : [...prev, ldr.id]
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors text-left ${
+                          checked
+                            ? 'bg-[#14532D] text-white border-[#14532D]'
+                            : 'bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 border-stone-200 dark:border-zinc-700 hover:border-[#14532D]'
+                        }`}
+                      >
+                        {ldr.fullName} · {ldr.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <button
                 type="submit"
                 className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold"
@@ -2315,13 +2377,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3">
               <h3 className="font-display text-base font-semibold">Manage Announcements</h3>
               <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-                {db.announcements.map((a) => (
+                {db.announcements.map((a) => {
+                  const concerned = resolveAnnouncementLeaders(
+                    a,
+                    db.leaders,
+                    db.currentLeadershipTerm
+                  );
+                  return (
                   <div key={a.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate">{a.title}</p>
                       <p className="text-xs text-stone-500">
                         {a.category} · {a.publishedAt}
                       </p>
+                      {concerned.length > 0 && (
+                        <p className="text-[11px] text-[#14532D] dark:text-emerald-400 truncate mt-0.5">
+                          {concerned.map((l) => `${l.fullName} (${l.title})`).join(', ')}
+                        </p>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
@@ -2345,7 +2418,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </div>

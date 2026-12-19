@@ -24,6 +24,11 @@ import {
   NAGONGERA_COORDS,
 } from '../utils/islamicMath';
 import {getFeedPhotos} from '../utils/mediaHelpers';
+import {
+  resolveAnnouncementLeaders,
+  resolveLiveFeedLeaders,
+} from '../utils/leadershipHelpers';
+import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
 
 interface DashboardOverviewProps {
@@ -288,6 +293,15 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed line-clamp-2">
                         {item.message}
                       </p>
+                      <ConcernedLeadersStrip
+                        leaders={resolveLiveFeedLeaders(
+                          item,
+                          db.leaders,
+                          db.currentLeadershipTerm
+                        ).slice(0, 3)}
+                        label={`Concerned (${db.currentLeadershipTerm})`}
+                        compact
+                      />
                     </div>
                   </div>
                 </article>
@@ -463,20 +477,32 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </button>
             </div>
             <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-              {pinnedAnnouncements.map((item) => (
-                <article key={item.id} className="py-4 first:pt-0 last:pb-0">
-                  <p className="text-xs text-stone-500 dark:text-zinc-400">
-                    {item.category} · {item.publishedAt}
-                    {item.pinned ? ' · Pinned' : ''}
-                  </p>
-                  <h3 className="text-base font-semibold text-stone-900 dark:text-white mt-1">
-                    {item.title}
-                  </h3>
-                  <p className="text-sm text-stone-600 dark:text-zinc-300 mt-1 line-clamp-2">
-                    {item.body}
-                  </p>
-                </article>
-              ))}
+              {pinnedAnnouncements.map((item) => {
+                const concerned = resolveAnnouncementLeaders(
+                  item,
+                  db.leaders,
+                  db.currentLeadershipTerm
+                );
+                return (
+                  <article key={item.id} className="py-4 first:pt-0 last:pb-0 space-y-2">
+                    <p className="text-xs text-stone-500 dark:text-zinc-400">
+                      {item.category} · {item.publishedAt}
+                      {item.pinned ? ' · Pinned' : ''}
+                    </p>
+                    <h3 className="text-base font-semibold text-stone-900 dark:text-white">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-stone-600 dark:text-zinc-300 line-clamp-2">
+                      {item.body}
+                    </p>
+                    <ConcernedLeadersStrip
+                      leaders={concerned.slice(0, 3)}
+                      label={`Concerned Leaders (${db.currentLeadershipTerm})`}
+                      compact
+                    />
+                  </article>
+                );
+              })}
             </div>
           </div>
 

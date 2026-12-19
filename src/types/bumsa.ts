@@ -85,6 +85,7 @@ export interface BumsaEvent {
   rsvps: string[];
   description: string;
   status: EventStatus;
+  concernedLeaderIds?: string[];
 }
 
 export type DonationCategory =
@@ -127,6 +128,8 @@ export interface Announcement {
   authorRole: string;
   publishedAt: string;
   pinned: boolean;
+  concernedLeaderIds?: string[];
+  leadershipTerm?: string;
 }
 
 export type ReminderCategory = 'Hadith' | 'Quran' | 'Sunnah' | 'Character';
@@ -165,6 +168,7 @@ export interface LiveFeedItem {
   isLiveNow: boolean;
   postedAt: string;
   postedBy: string;
+  concernedLeaderIds?: string[];
 }
 
 export type WhatsappGroupAudience = 'All Members' | 'Brothers' | 'Sisters' | 'Academics' | 'Welfare';
@@ -224,6 +228,8 @@ export interface LeaderProfile {
   mandate: string;
   credentialsSummary?: string;
   credentialDocs?: LeaderCredentialDoc[];
+  coordinatorBaseYear?: number;
+  coordinatorBaseTermStartYear?: number;
 }
 
 export type AccountRole = 'student' | 'admin';
