@@ -39,13 +39,60 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
-const CURRENT_SCHEMA_VERSION = 11;
+const CURRENT_SCHEMA_VERSION = 14;
+const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
 const DEFAULT_PRIMARY_ADMIN_EMAIL = 'sadatiahmed18@gmail.com';
 const DEFAULT_PRIMARY_ADMIN_NAME = 'Ahmed Sadati';
 const DEFAULT_LEADERSHIP_TERM = '2026 / 2027';
 
+export function isAutoUpdateEnabled(): boolean {
+  try {
+    return localStorage.getItem(AUTO_UPDATE_STORAGE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
 function normalizeTermKey(term?: string): string {
   return (term ?? '').trim().toLowerCase().replace(/\s+/g, '');
+}
+
+function normalizeLeaderCorrections(list: LeaderProfile[]): {
+  leaders: LeaderProfile[];
+  changed: boolean;
+} {
+  let changed = false;
+  const leaders = list.map((leader) => {
+    const nameLower = (leader.fullName ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const titleLower = (leader.title ?? '').trim().toLowerCase();
+    const portfolioLower = (leader.portfolio ?? '').trim().toLowerCase();
+
+    let next = leader;
+    const isWaiswaIman =
+      leader.id === 'ldr-2026-chairperson' ||
+      (nameLower.includes('waiswa') && nameLower.includes('iman'));
+    if (
+      isWaiswaIman &&
+      (titleLower.includes('vice') ||
+        titleLower === 'chairperson nagongera campus' ||
+        portfolioLower.includes('vice') ||
+        portfolioLower === 'chairperson nagongera campus')
+    ) {
+      next = {...next, title: 'Chairperson', portfolio: 'Chairperson'};
+      changed = true;
+    }
+
+    const isMasimoShamina =
+      leader.id === 'ldr-2026-female-coord-y2' ||
+      (nameLower.includes('masimo') && nameLower.includes('shamina'));
+    if (isMasimoShamina && next.fullName !== 'Masibo Shamina') {
+      next = {...next, fullName: 'Masibo Shamina'};
+      changed = true;
+    }
+
+    return next;
+  });
+  return {leaders, changed};
 }
 
 function reindexLeadersByTerm(list: LeaderProfile[]): LeaderProfile[] {
@@ -374,6 +421,9 @@ function loadDatabase(): BumsaDatabaseState {
     const needsV9 = storedVersion < 9;
     const needsV10 = storedVersion < 10;
     const needsV11 = storedVersion < 11;
+    const needsV12 = storedVersion < 12;
+    const needsV13 = storedVersion < 13;
+    const needsV14 = storedVersion < 14;
 
     const rawAccounts = Array.isArray(parsed.accounts) ? parsed.accounts : defaults.accounts;
     const rawMembers = Array.isArray(parsed.members) ? parsed.members : defaults.members;
@@ -436,13 +486,21 @@ function loadDatabase(): BumsaDatabaseState {
       ) {
         return true;
       }
+      if (
+        seedLdr.id === 'ldr-2026-female-coord-y2' &&
+        (existingName.includes('masimo') || existingName.includes('masibo')) &&
+        existingName.includes('shamina') &&
+        sameTermOrCurrent
+      ) {
+        return true;
+      }
       return false;
     };
 
-    const leadersWithV7 = needsV7 || needsV8 || needsV9 || needsV10 || needsV11
+    const leadersWithV7 = needsV7 || needsV8 || needsV9 || needsV10 || needsV11 || needsV12 || needsV13 || needsV14
       ? [
           ...baseLeaders.map((existing) => {
-            if (!needsV8 && !needsV9 && !needsV10 && !needsV11) return existing;
+            if (!needsV8 && !needsV9 && !needsV10 && !needsV11 && !needsV12 && !needsV13 && !needsV14) return existing;
             const matchedSeed = INITIAL_LEADERS.find((seedLdr) =>
               matchSeedLeader(existing, seedLdr)
             );
@@ -458,10 +516,18 @@ function loadDatabase(): BumsaDatabaseState {
                 (!existing.photoUrl ||
                   !existing.photoUrl.trim() ||
                   existing.photoUrl === '/assets/leaders/ahmed_sadati.jpg'));
+            const shouldUpdateChairpersonTitle =
+              (needsV13 || needsV14) && matchedSeed.id === 'ldr-2026-chairperson';
+            const shouldFixMasiboName =
+              (needsV13 || needsV14) && matchedSeed.id === 'ldr-2026-female-coord-y2';
             return {
               ...existing,
               rankOrder: matchedSeed.rankOrder,
               ...(shouldFillPhoto ? {photoUrl: matchedSeed.photoUrl} : {}),
+              ...(shouldUpdateChairpersonTitle
+                ? {title: matchedSeed.title, portfolio: matchedSeed.portfolio}
+                : {}),
+              ...(shouldFixMasiboName ? {fullName: matchedSeed.fullName} : {}),
             };
           }),
           ...INITIAL_LEADERS.filter(
@@ -470,8 +536,9 @@ function loadDatabase(): BumsaDatabaseState {
           ),
         ]
       : baseLeaders;
+    const normalizedLeaders = normalizeLeaderCorrections(leadersWithV7).leaders;
     const seenLeaderKeys = new Set<string>();
-    const dedupedLeaders = leadersWithV7.filter((leader) => {
+    const dedupedLeaders = normalizedLeaders.filter((leader) => {
       const key = `${leader.fullName.trim().toLowerCase().replace(/\s+/g, ' ')}::${normalizeTermKey(leader.term || DEFAULT_LEADERSHIP_TERM)}`;
       if (seenLeaderKeys.has(key)) return false;
       seenLeaderKeys.add(key);
@@ -800,113 +867,215 @@ export function useBumsaStore() {
     [publicStateSnapshot, activeAdminAuth]
   );
 
-  const pullPublicStateFromServer = useCallback(async () => {
-    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
-    try {
-      const res = await fetch('/api/public-state', {cache: 'no-store'});
-      if (!res.ok) return;
-      const remote = (await res.json()) as Partial<ServerPublicState>;
-      if (!remote || typeof remote !== 'object') return;
+  const pullPublicStateFromServer = useCallback(
+    async (options?: {force?: boolean}): Promise<{ok: boolean; updated: boolean; message: string}> => {
+      const force = Boolean(options?.force);
 
-      const isRemoteInitialized = Boolean(remote.initialized);
-      serverInitializedRef.current = isRemoteInitialized;
-
-      let hasPendingAdminEdits = false;
-      try {
-        hasPendingAdminEdits = localStorage.getItem(SERVER_PENDING_ADMIN_SYNC_KEY) === '1';
-      } catch {
-        hasPendingAdminEdits = false;
-      }
-
-      if (!isRemoteInitialized) {
-        if (activeAdminAuth) {
-          void pushPublicStateToServer(publicStateSnapshot, activeAdminAuth);
-        }
-        return;
-      }
-
-      if (hasPendingAdminEdits && activeAdminAuth) {
-        void pushPublicStateToServer(publicStateSnapshot, activeAdminAuth);
-        return;
-      }
-
-      const remoteUpdatedAt = typeof remote.updatedAt === 'number' ? remote.updatedAt : 0;
-      if (remoteUpdatedAt <= lastServerUpdatedAtRef.current) {
-        return;
-      }
-
+      // Always apply local leader corrections unconditionally
+      let localFixed = false;
       setDb((prev) => {
-        const nextPublicState: Omit<ServerPublicState, 'initialized' | 'updatedAt'> = {
-          version: prev.schemaVersion,
-          currentLeadershipTerm:
-            typeof remote.currentLeadershipTerm === 'string' &&
-            remote.currentLeadershipTerm.trim()
-              ? remote.currentLeadershipTerm.trim()
-              : prev.currentLeadershipTerm,
-          leaders: Array.isArray(remote.leaders)
-            ? (remote.leaders as LeaderProfile[])
-            : prev.leaders,
-          events: Array.isArray(remote.events)
-            ? (remote.events as BumsaEvent[])
-            : prev.events,
-          announcements: Array.isArray(remote.announcements)
-            ? (remote.announcements as Announcement[])
-            : prev.announcements,
-          reminders: Array.isArray(remote.reminders)
-            ? (remote.reminders as DailyReminder[])
-            : prev.reminders,
-          liveFeed: Array.isArray(remote.liveFeed)
-            ? (remote.liveFeed as LiveFeedItem[])
-            : prev.liveFeed,
-          whatsappGroups: Array.isArray(remote.whatsappGroups)
-            ? (remote.whatsappGroups as WhatsappGroup[])
-            : prev.whatsappGroups,
-          donations: Array.isArray(remote.donations)
-            ? (remote.donations as Donation[])
-            : prev.donations,
-          branding:
-            remote.branding && typeof remote.branding === 'object'
-              ? {
-                  ...prev.branding,
-                  ...(remote.branding as Partial<CampusBrandingConfig>),
-                  constitutionPdfDataUrl:
-                    (remote.branding as Partial<CampusBrandingConfig>)
-                      .constitutionPdfDataUrl ||
-                    prev.branding.constitutionPdfDataUrl ||
-                    BUMSA_CONSTITUTION_PDF,
-                }
-              : prev.branding,
-          customAboutPages: Array.isArray(remote.customAboutPages)
-            ? (remote.customAboutPages as AboutBookPage[])
-            : prev.customAboutPages,
-        };
-
-        skipNextPushFingerprintRef.current = JSON.stringify(nextPublicState);
-        lastServerUpdatedAtRef.current = remoteUpdatedAt;
-        try {
-          localStorage.setItem(SERVER_SYNC_TIMESTAMP_KEY, String(remoteUpdatedAt));
-        } catch {
-          // Ignore storage quota errors
-        }
-
+        const normalized = normalizeLeaderCorrections(prev.leaders);
+        if (!normalized.changed) return prev;
+        localFixed = true;
         return {
           ...prev,
-          currentLeadershipTerm: nextPublicState.currentLeadershipTerm,
-          leaders: nextPublicState.leaders,
-          events: nextPublicState.events,
-          announcements: nextPublicState.announcements,
-          reminders: nextPublicState.reminders,
-          liveFeed: nextPublicState.liveFeed,
-          whatsappGroups: nextPublicState.whatsappGroups,
-          donations: nextPublicState.donations,
-          branding: nextPublicState.branding,
-          customAboutPages: nextPublicState.customAboutPages,
+          leaders: normalized.leaders,
         };
       });
-    } catch {
-      // Offline or server unreachable — continue smoothly using localStorage cache
-    }
-  }, [activeAdminAuth, publicStateSnapshot, pushPublicStateToServer]);
+
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return {
+          ok: false,
+          updated: localFixed,
+          message: 'Offline — saved data stays ready until you reconnect.',
+        };
+      }
+      try {
+        const res = await fetch('/api/public-state', {cache: 'no-store'});
+        if (!res.ok) {
+          return {ok: false, updated: localFixed, message: 'Could not reach server.'};
+        }
+        const remote = (await res.json()) as Partial<ServerPublicState>;
+        if (!remote || typeof remote !== 'object') {
+          return {ok: false, updated: localFixed, message: 'Invalid server response.'};
+        }
+
+        const isRemoteInitialized = Boolean(remote.initialized);
+        serverInitializedRef.current = isRemoteInitialized;
+
+        let hasPendingAdminEdits = false;
+        try {
+          hasPendingAdminEdits = localStorage.getItem(SERVER_PENDING_ADMIN_SYNC_KEY) === '1';
+        } catch {
+          hasPendingAdminEdits = false;
+        }
+
+        if (!isRemoteInitialized) {
+          if (activeAdminAuth) {
+            void pushPublicStateToServer(publicStateSnapshot, activeAdminAuth);
+          }
+          return {ok: true, updated: localFixed, message: 'Up to date.'};
+        }
+
+        if (hasPendingAdminEdits && activeAdminAuth) {
+          void pushPublicStateToServer(publicStateSnapshot, activeAdminAuth);
+          return {ok: true, updated: localFixed, message: 'Syncing your latest updates.'};
+        }
+
+        const remoteUpdatedAt = typeof remote.updatedAt === 'number' ? remote.updatedAt : 0;
+        if (!force && remoteUpdatedAt <= lastServerUpdatedAtRef.current) {
+          return {ok: true, updated: localFixed, message: 'Up to date.'};
+        }
+
+        setDb((prev) => {
+          const remoteVersion = typeof remote.version === 'number' ? remote.version : 0;
+          const incomingLeaders = Array.isArray(remote.leaders)
+            ? (remote.leaders as LeaderProfile[])
+            : prev.leaders;
+          const matchIncomingToSeed = (existing: LeaderProfile, seedLdr: LeaderProfile) => {
+            const existingName = existing.fullName.trim().toLowerCase().replace(/\s+/g, ' ');
+            const seedName = seedLdr.fullName.trim().toLowerCase().replace(/\s+/g, ' ');
+            const sameTerm =
+              normalizeTermKey(seedLdr.term) ===
+              normalizeTermKey(existing.term || DEFAULT_LEADERSHIP_TERM);
+            if (seedLdr.id === existing.id) return true;
+            if (existingName === seedName && sameTerm) return true;
+            if (
+              seedLdr.id === 'ldr-2026-chairperson' &&
+              existingName.includes('waiswa') &&
+              existingName.includes('iman') &&
+              sameTerm
+            ) {
+              return true;
+            }
+            if (
+              seedLdr.id === 'ldr-2026-female-coord-y2' &&
+              (existingName.includes('masimo') || existingName.includes('masibo')) &&
+              existingName.includes('shamina') &&
+              sameTerm
+            ) {
+              return true;
+            }
+            return false;
+          };
+          const mergedRawLeaders =
+            remoteVersion < prev.schemaVersion
+              ? reindexLeadersByTerm(
+                  [
+                    ...incomingLeaders.map((existing) => {
+                      const matchedSeed = INITIAL_LEADERS.find((seedLdr) =>
+                        matchIncomingToSeed(existing, seedLdr)
+                      );
+                      if (!matchedSeed) return existing;
+                      return {
+                        ...existing,
+                        rankOrder: matchedSeed.rankOrder,
+                        ...(matchedSeed.id === 'ldr-2026-chairperson'
+                          ? {title: matchedSeed.title, portfolio: matchedSeed.portfolio}
+                          : {}),
+                        ...(matchedSeed.id === 'ldr-2026-female-coord-y2'
+                          ? {fullName: matchedSeed.fullName}
+                          : {}),
+                      };
+                    }),
+                    ...INITIAL_LEADERS.filter(
+                      (seedLdr) =>
+                        !incomingLeaders.some((existing) =>
+                          matchIncomingToSeed(existing, seedLdr)
+                        )
+                    ),
+                  ].sort((a, b) => a.rankOrder - b.rankOrder)
+                )
+              : incomingLeaders;
+          const mergedLeaders = normalizeLeaderCorrections(mergedRawLeaders).leaders;
+
+          const nextPublicState: Omit<ServerPublicState, 'initialized' | 'updatedAt'> = {
+            version: prev.schemaVersion,
+            currentLeadershipTerm:
+              typeof remote.currentLeadershipTerm === 'string' &&
+              remote.currentLeadershipTerm.trim()
+                ? remote.currentLeadershipTerm.trim()
+                : prev.currentLeadershipTerm,
+            leaders: mergedLeaders,
+            events: Array.isArray(remote.events)
+              ? (remote.events as BumsaEvent[])
+              : prev.events,
+            announcements: Array.isArray(remote.announcements)
+              ? (remote.announcements as Announcement[])
+              : prev.announcements,
+            reminders: Array.isArray(remote.reminders)
+              ? (remote.reminders as DailyReminder[])
+              : prev.reminders,
+            liveFeed: Array.isArray(remote.liveFeed)
+              ? (remote.liveFeed as LiveFeedItem[])
+              : prev.liveFeed,
+            whatsappGroups: Array.isArray(remote.whatsappGroups)
+              ? (remote.whatsappGroups as WhatsappGroup[])
+              : prev.whatsappGroups,
+            donations: Array.isArray(remote.donations)
+              ? (remote.donations as Donation[])
+              : prev.donations,
+            branding:
+              remote.branding && typeof remote.branding === 'object'
+                ? {
+                    ...prev.branding,
+                    ...(remote.branding as Partial<CampusBrandingConfig>),
+                    constitutionPdfDataUrl:
+                      (remote.branding as Partial<CampusBrandingConfig>)
+                        .constitutionPdfDataUrl ||
+                      prev.branding.constitutionPdfDataUrl ||
+                      BUMSA_CONSTITUTION_PDF,
+                  }
+                : prev.branding,
+            customAboutPages: Array.isArray(remote.customAboutPages)
+              ? (remote.customAboutPages as AboutBookPage[])
+              : prev.customAboutPages,
+          };
+
+          skipNextPushFingerprintRef.current = JSON.stringify(nextPublicState);
+          lastServerUpdatedAtRef.current = Math.max(lastServerUpdatedAtRef.current, remoteUpdatedAt);
+          try {
+            localStorage.setItem(SERVER_SYNC_TIMESTAMP_KEY, String(lastServerUpdatedAtRef.current));
+          } catch {
+            // Ignore storage quota errors
+          }
+
+          return {
+            ...prev,
+            schemaVersion: CURRENT_SCHEMA_VERSION,
+            currentLeadershipTerm: nextPublicState.currentLeadershipTerm,
+            leaders: nextPublicState.leaders,
+            events: nextPublicState.events,
+            announcements: nextPublicState.announcements,
+            reminders: nextPublicState.reminders,
+            liveFeed: nextPublicState.liveFeed,
+            whatsappGroups: nextPublicState.whatsappGroups,
+            donations: nextPublicState.donations,
+            branding: nextPublicState.branding,
+            customAboutPages: nextPublicState.customAboutPages,
+          };
+        });
+
+        return {
+          ok: true,
+          updated: true,
+          message: 'Latest updates synced.',
+        };
+      } catch {
+        // Offline or server unreachable — continue smoothly using localStorage cache
+        return {
+          ok: false,
+          updated: localFixed,
+          message: 'Could not reach server — using saved copy.',
+        };
+      }
+    },
+    [activeAdminAuth, publicStateSnapshot, pushPublicStateToServer]
+  );
+
+  const forceSyncNow = useCallback(async () => {
+    return pullPublicStateFromServer({force: true});
+  }, [pullPublicStateFromServer]);
 
   // Push Admin updates immediately when online, or queue for next online reconnect
   useEffect(() => {
@@ -952,11 +1121,14 @@ export function useBumsaStore() {
     }
   }, [activeAdminAuth, publicStateSnapshot, pushPublicStateToServer]);
 
-  // Pull automatically on mount, online reconnect, app foreground focus, and 25s heartbeat
+  // Pull automatically on mount, online reconnect, app foreground focus, and 25s heartbeat when Auto-Update is enabled
   useEffect(() => {
-    void pullPublicStateFromServer();
+    if (isAutoUpdateEnabled()) {
+      void pullPublicStateFromServer();
+    }
 
     const handleOnline = () => {
+      if (!isAutoUpdateEnabled()) return;
       let pending = false;
       try {
         pending = localStorage.getItem(SERVER_PENDING_ADMIN_SYNC_KEY) === '1';
@@ -973,22 +1145,30 @@ export function useBumsaStore() {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && isAutoUpdateEnabled()) {
         void pullPublicStateFromServer();
       }
     };
 
+    const handleAutoUpdateChanged = () => {
+      if (isAutoUpdateEnabled()) {
+        void pullPublicStateFromServer({force: true});
+      }
+    };
+
     const intervalId = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && isAutoUpdateEnabled()) {
         void pullPublicStateFromServer();
       }
     }, 25_000);
 
     window.addEventListener('online', handleOnline);
+    window.addEventListener('bumsa-auto-update-changed', handleAutoUpdateChanged);
     document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
       window.clearInterval(intervalId);
       window.removeEventListener('online', handleOnline);
+      window.removeEventListener('bumsa-auto-update-changed', handleAutoUpdateChanged);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [pullPublicStateFromServer, pushPublicStateToServer, activeAdminAuth, publicStateSnapshot]);
@@ -3072,5 +3252,6 @@ export function useBumsaStore() {
     exportDonationsCsv,
     importDatabaseJson,
     resetDemoDatabase,
+    forceSyncNow,
   };
 }

@@ -17,7 +17,12 @@ import {
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE} from '../data/seedData';
 import {NavSection, StudentAccount} from '../types/bumsa';
-import {OfflineIndicator, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
+import {
+  AppUpdateControl,
+  OfflineIndicator,
+  PWAInstallButton,
+  ShareAppButton,
+} from './PWAInstallControls';
 
 interface AppShellProps {
   activeSection: NavSection;
@@ -28,6 +33,7 @@ interface AppShellProps {
   logoUrl?: string;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  onForceSync?: () => Promise<{ok: boolean; updated: boolean; message: string}>;
   children: React.ReactNode;
 }
 
@@ -93,6 +99,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   logoUrl,
   darkMode,
   onToggleDarkMode,
+  onForceSync,
   children,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -183,6 +190,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <div className="p-4 border-t border-stone-200 dark:border-zinc-800 space-y-2.5">
           <PWAInstallButton compact />
+          <AppUpdateControl compact variant="sidebar" onForceSync={onForceSync} />
           <ShareAppButton compact />
           <button
             type="button"

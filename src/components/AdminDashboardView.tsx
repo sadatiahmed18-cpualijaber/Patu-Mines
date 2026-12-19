@@ -2932,7 +2932,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <div className="flex flex-wrap gap-1.5">
                 {[
                   {t: 'General Chairperson', w: 'General Executive Committee', p: 'Association Apex Leadership'},
-                  {t: 'Vice Chairperson (Campus Head)', w: 'Nagongera Campus Executive', p: 'Campus Executive Oversight'},
+                  {t: 'Chairperson', w: 'Nagongera Campus Executive', p: 'Campus Executive Oversight'},
                   {t: "Students' Imam", w: 'Nagongera Campus Executive', p: 'Daily Prayers & Khutbah'},
                   {t: 'Deputy Imam', w: 'Nagongera Campus Executive', p: 'Imam Office & Tarbiyah'},
                   {t: 'Sheikat (Amiirah)', w: 'Nagongera Campus Executive', p: 'Sisters Wing & Welfare'},

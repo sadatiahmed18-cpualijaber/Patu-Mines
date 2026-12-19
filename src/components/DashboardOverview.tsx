@@ -21,14 +21,19 @@ import {
   getNextPrayer,
   NAGONGERA_COORDS,
 } from '../utils/islamicMath';
-import {PWAInstallButton, ShareAppButton} from './PWAInstallControls';
+import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
 
 interface DashboardOverviewProps {
   db: BumsaDatabaseState;
   onNavigate: (section: NavSection) => void;
+  onForceSync?: () => Promise<{ok: boolean; updated: boolean; message: string}>;
 }
 
-export const DashboardOverview: React.FC<DashboardOverviewProps> = ({db, onNavigate}) => {
+export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
+  db,
+  onNavigate,
+  onForceSync,
+}) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
@@ -85,6 +90,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({db, onNavig
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <PWAInstallButton />
           <ShareAppButton />
+          <AppUpdateControl variant="banner" onForceSync={onForceSync} />
         </div>
       </section>
 

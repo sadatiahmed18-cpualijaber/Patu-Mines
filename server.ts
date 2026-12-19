@@ -43,7 +43,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 10,
+      version: 14,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],
@@ -70,6 +70,46 @@ function resolveReadableStateFile(): string | null {
   return null;
 }
 
+function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; changed: boolean} {
+  let changed = false;
+  const next = leaders.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    const fullName = typeof rec.fullName === 'string' ? rec.fullName : '';
+    const nameLower = fullName.trim().toLowerCase().replace(/\s+/g, ' ');
+    const title = typeof rec.title === 'string' ? rec.title : '';
+    const portfolio = typeof rec.portfolio === 'string' ? rec.portfolio : '';
+    const titleLower = title.trim().toLowerCase();
+    const portfolioLower = portfolio.trim().toLowerCase();
+
+    let updated = rec;
+    const isWaiswaIman =
+      id === 'ldr-2026-chairperson' || (nameLower.includes('waiswa') && nameLower.includes('iman'));
+    if (
+      isWaiswaIman &&
+      (titleLower.includes('vice') ||
+        titleLower === 'chairperson nagongera campus' ||
+        portfolioLower.includes('vice') ||
+        portfolioLower === 'chairperson nagongera campus')
+    ) {
+      updated = {...updated, title: 'Chairperson', portfolio: 'Chairperson'};
+      changed = true;
+    }
+
+    const isMasimoShamina =
+      id === 'ldr-2026-female-coord-y2' ||
+      (nameLower.includes('masimo') && nameLower.includes('shamina'));
+    if (isMasimoShamina && fullName !== 'Masibo Shamina') {
+      updated = {...updated, fullName: 'Masibo Shamina'};
+      changed = true;
+    }
+
+    return updated;
+  });
+  return {leaders: next, changed};
+}
+
 function loadEnvelope(): PersistedEnvelope {
   const existingFile = resolveReadableStateFile();
   if (existingFile) {
@@ -77,7 +117,16 @@ function loadEnvelope(): PersistedEnvelope {
       const raw = fs.readFileSync(existingFile, 'utf8');
       const parsed = JSON.parse(raw) as Partial<PersistedEnvelope>;
       if (parsed?.publicState && parsed?.adminConfig) {
-        return parsed as PersistedEnvelope;
+        const envelope = parsed as PersistedEnvelope;
+        if (Array.isArray(envelope.publicState.leaders)) {
+          const normalized = normalizeServerLeaders(envelope.publicState.leaders);
+          if (normalized.changed) {
+            envelope.publicState.leaders = normalized.leaders;
+            envelope.publicState.version = Math.max(envelope.publicState.version || 0, 14);
+            envelope.publicState.updatedAt = Date.now();
+          }
+        }
+        return envelope;
       }
     } catch {
       // Ignore corrupt file and fall back to defaults
@@ -176,7 +225,9 @@ async function startServer() {
         incoming.currentLeadershipTerm.trim()
           ? incoming.currentLeadershipTerm.trim().slice(0, 60)
           : prev.currentLeadershipTerm,
-      leaders: Array.isArray(incoming.leaders) ? incoming.leaders.slice(0, 500) : prev.leaders,
+      leaders: Array.isArray(incoming.leaders)
+        ? normalizeServerLeaders(incoming.leaders.slice(0, 500)).leaders
+        : prev.leaders,
       events: Array.isArray(incoming.events) ? incoming.events.slice(0, 500) : prev.events,
       announcements: Array.isArray(incoming.announcements)
         ? incoming.announcements.slice(0, 500)

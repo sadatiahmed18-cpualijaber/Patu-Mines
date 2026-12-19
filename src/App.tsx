@@ -112,6 +112,11 @@ export default function App() {
             '/assets/leaders/masimo_shamina.jpg',
             '/assets/leaders/maseluka_ashraf.jpg',
             '/assets/leaders/buganzi_rukia.jpg',
+            '/assets/leaders/muwanika_saharu.jpg',
+            '/assets/leaders/balenzi_ramadan.jpg',
+            '/assets/leaders/bukalamu_salafa.jpg',
+            '/assets/leaders/muhammed_etiawu_joshua.jpg',
+            '/assets/leaders/wasswa_ashraf.jpg',
             '/manifest.webmanifest',
           ];
           await Promise.all(
@@ -175,9 +180,14 @@ export default function App() {
       logoUrl={store.db.branding?.logoDataUrl}
       darkMode={darkMode}
       onToggleDarkMode={() => setDarkMode((d) => !d)}
+      onForceSync={store.forceSyncNow}
     >
       {activeSection === 'overview' && (
-        <DashboardOverview db={store.db} onNavigate={setActiveSection} />
+        <DashboardOverview
+          db={store.db}
+          onNavigate={setActiveSection}
+          onForceSync={store.forceSyncNow}
+        />
       )}
       {activeSection === 'about' && (
         <AboutConstitutionView
