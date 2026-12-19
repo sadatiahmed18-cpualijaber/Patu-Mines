@@ -397,14 +397,26 @@ function reconcileAlumniState(
   auditLogs: AuditLogEntry[]
 ): {members: Member[]; accounts: StudentAccount[]; auditLogs: AuditLogEntry[]} {
   const alumniKeys = new Set<string>();
+  const photoByReg = new Map<string, string>();
+  const photoByEmail = new Map<string, string>();
+
+  const rememberPhoto = (regNumber: string, email: string, photo?: string) => {
+    if (!photo) return;
+    const regKey = regNumber.trim().toUpperCase();
+    const emailKey = email.trim().toLowerCase();
+    if (regKey && !photoByReg.has(regKey)) photoByReg.set(regKey, photo);
+    if (emailKey && !photoByEmail.has(emailKey)) photoByEmail.set(emailKey, photo);
+  };
 
   for (const m of members) {
+    rememberPhoto(m.regNumber, m.email, m.photoDataUrl);
     if (m.status === 'Alumni' || hasFinishedStudies(m.yearOfStudy, m.graduationDate)) {
       if (m.regNumber) alumniKeys.add(m.regNumber.trim().toUpperCase());
       if (m.email) alumniKeys.add(m.email.trim().toLowerCase());
     }
   }
   for (const acc of accounts) {
+    rememberPhoto(acc.regNumber, acc.email, acc.photoDataUrl);
     if (
       acc.membershipStatus === 'Alumni' ||
       hasFinishedStudies(acc.yearOfStudy, acc.graduationDate)
@@ -420,6 +432,8 @@ function reconcileAlumniState(
   const updatedMembers = members.map((m) => {
     const regKey = m.regNumber.trim().toUpperCase();
     const emailKey = m.email.trim().toLowerCase();
+    const syncedPhoto =
+      m.photoDataUrl || photoByReg.get(regKey) || photoByEmail.get(emailKey) || undefined;
     const shouldBeAlumni =
       hasFinishedStudies(m.yearOfStudy, m.graduationDate) ||
       alumniKeys.has(regKey) ||
@@ -434,10 +448,14 @@ function reconcileAlumniState(
       });
       return {
         ...m,
+        photoDataUrl: syncedPhoto,
         status: 'Alumni' as const,
         yearOfStudy: 'Alumni (Graduated)',
         graduationDate: m.graduationDate || todayIsoLocal(),
       };
+    }
+    if (syncedPhoto && syncedPhoto !== m.photoDataUrl) {
+      return {...m, photoDataUrl: syncedPhoto};
     }
     return m;
   });
@@ -445,6 +463,8 @@ function reconcileAlumniState(
   const updatedAccounts = accounts.map((acc) => {
     const regKey = acc.regNumber.trim().toUpperCase();
     const emailKey = acc.email.trim().toLowerCase();
+    const syncedPhoto =
+      acc.photoDataUrl || photoByReg.get(regKey) || photoByEmail.get(emailKey) || undefined;
     const matchedMember = updatedMembers.find(
       (m) =>
         m.regNumber.trim().toUpperCase() === regKey ||
@@ -455,6 +475,7 @@ function reconcileAlumniState(
       alumniKeys.has(regKey) ||
       alumniKeys.has(emailKey);
     const normalizedFields = {
+      photoDataUrl: syncedPhoto,
       gender: acc.gender ?? matchedMember?.gender,
       yearOfEntry: acc.yearOfEntry || matchedMember?.yearOfEntry || deriveYearOfEntry(acc.regNumber, acc.createdAt),
       hostel: acc.hostel ?? matchedMember?.hostel ?? matchedMember?.residence,

@@ -1,4 +1,4 @@
-import React, {useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -292,6 +292,50 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     resetEditCount: boolean;
   } | null>(null);
   const [accountEditMsg, setAccountEditMsg] = useState('');
+
+  // Admin-Only Full-Size Student Photo Lightbox Viewer
+  const [viewingStudentPhoto, setViewingStudentPhoto] = useState<{
+    fullName: string;
+    regNumber: string;
+    subtitle: string;
+    email: string;
+    phone?: string;
+    status?: string;
+    photoDataUrl: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!viewingStudentPhoto) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setViewingStudentPhoto(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [viewingStudentPhoto]);
+
+  const resolveStudentPhoto = (
+    regNumber: string,
+    email: string,
+    directPhoto?: string | null
+  ): string | undefined => {
+    if (directPhoto) return directPhoto;
+    const regKey = regNumber.trim().toUpperCase();
+    const emailKey = email.trim().toLowerCase();
+    const memMatch = db.members.find(
+      (m) =>
+        Boolean(m.photoDataUrl) &&
+        ((regKey && m.regNumber.trim().toUpperCase() === regKey) ||
+          (emailKey && m.email.trim().toLowerCase() === emailKey))
+    );
+    if (memMatch?.photoDataUrl) return memMatch.photoDataUrl;
+    const accMatch = db.accounts.find(
+      (a) =>
+        Boolean(a.photoDataUrl) &&
+        ((regKey && a.regNumber.trim().toUpperCase() === regKey) ||
+          (emailKey && a.email.trim().toLowerCase() === emailKey))
+    );
+    return accMatch?.photoDataUrl;
+  };
 
   // Delegated Admin Promotion & 5-Digit Passcode Issuance State (Primary Admin ONLY)
   const [delegateSourceMode, setDelegateSourceMode] = useState<'executive' | 'student'>('executive');
@@ -728,29 +772,66 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </p>
             ) : (
               <div className="divide-y divide-stone-200 dark:divide-zinc-800 max-h-[300px] overflow-y-auto">
-                {db.adminNotifications.map((notif) => (
+                {db.adminNotifications.map((notif) => {
+                  const notifPhoto = resolveStudentPhoto(notif.regNumber, notif.email);
+                  const notifInitials = notif.studentName
+                    .split(' ')
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase();
+                  return (
                   <div
                     key={notif.id}
                     className={`py-3 px-3 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       !notif.read ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''
                     }`}
                   >
-                    <div className="space-y-0.5">
-                      <p className="text-sm font-semibold text-stone-900 dark:text-white">
-                        {notif.studentName}{' '}
-                        <span className="font-mono-tabular text-xs font-normal text-stone-500">
-                          ({notif.regNumber})
-                        </span>
-                      </p>
-                      <p className="text-xs text-stone-600 dark:text-zinc-300">
-                        {notif.type === 'account_created'
-                          ? 'Created Student Account'
-                          : 'Submitted Membership Registration'}{' '}
-                        · {notif.program} · {notif.email}
-                      </p>
-                      <p className="text-[11px] font-mono-tabular text-stone-400">
-                        {notif.createdAt}
-                      </p>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {notifPhoto ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setViewingStudentPhoto({
+                              fullName: notif.studentName,
+                              regNumber: notif.regNumber,
+                              subtitle: notif.program,
+                              email: notif.email,
+                              photoDataUrl: notifPhoto,
+                            })
+                          }
+                          title={`View photo of ${notif.studentName}`}
+                          className="shrink-0 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all"
+                        >
+                          <img
+                            src={notifPhoto}
+                            alt={notif.studentName}
+                            referrerPolicy="no-referrer"
+                            className="w-10 h-10 object-cover"
+                          />
+                        </button>
+                      ) : (
+                        <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                          {notifInitials}
+                        </div>
+                      )}
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="text-sm font-semibold text-stone-900 dark:text-white">
+                          {notif.studentName}{' '}
+                          <span className="font-mono-tabular text-xs font-normal text-stone-500">
+                            ({notif.regNumber})
+                          </span>
+                        </p>
+                        <p className="text-xs text-stone-600 dark:text-zinc-300">
+                          {notif.type === 'account_created'
+                            ? 'Created Student Account'
+                            : 'Submitted Membership Registration'}{' '}
+                          · {notif.program} · {notif.email}
+                        </p>
+                        <p className="text-[11px] font-mono-tabular text-stone-400">
+                          {notif.createdAt}
+                        </p>
+                      </div>
                     </div>
                     {!notif.read ? (
                       <button
@@ -764,7 +845,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <span className="text-xs text-stone-400 shrink-0">Reviewed</span>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1105,29 +1187,70 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   const delegateRec = db.delegatedAdmins.find(
                     (d) => d.email.trim().toLowerCase() === memberEmailLower
                   );
+                  const studentPhoto = resolveStudentPhoto(m.regNumber, m.email, m.photoDataUrl);
                   return (
                     <tr key={m.id}>
                       <td className="py-3 pr-4">
                         <div className="flex items-center gap-3">
-                          {m.photoDataUrl ? (
-                            <img
-                              src={m.photoDataUrl}
-                              alt={m.fullName}
-                              referrerPolicy="no-referrer"
-                              className="w-9 h-9 rounded-full object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
-                            />
+                          {studentPhoto ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setViewingStudentPhoto({
+                                  fullName: m.fullName,
+                                  regNumber: m.regNumber,
+                                  subtitle: `${m.program} · ${m.yearOfStudy}`,
+                                  email: m.email,
+                                  phone: m.phone,
+                                  status: m.status,
+                                  photoDataUrl: studentPhoto,
+                                })
+                              }
+                              title={`View photo of ${m.fullName}`}
+                              className="group relative shrink-0 w-12 h-12 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14532D]"
+                            >
+                              <img
+                                src={studentPhoto}
+                                alt={m.fullName}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 flex items-center justify-center transition-colors">
+                                <Eye className="w-3.5 h-3.5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </span>
+                            </button>
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                            <div className="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-xs font-semibold shrink-0 border border-stone-200/70 dark:border-zinc-800">
                               {initials}
                             </div>
                           )}
-                          <div>
+                          <div className="min-w-0">
                             <p className="font-semibold text-stone-900 dark:text-white">
                               {m.fullName}
                             </p>
                             <p className="text-xs text-stone-500 dark:text-zinc-400">
                               {m.program} · {m.yearOfStudy}
                             </p>
+                            {studentPhoto && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setViewingStudentPhoto({
+                                    fullName: m.fullName,
+                                    regNumber: m.regNumber,
+                                    subtitle: `${m.program} · ${m.yearOfStudy}`,
+                                    email: m.email,
+                                    phone: m.phone,
+                                    status: m.status,
+                                    photoDataUrl: studentPhoto,
+                                  })
+                                }
+                                className="mt-0.5 text-[11px] font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+                              >
+                                <Eye className="w-3 h-3" />
+                                View Photo
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>
@@ -1205,7 +1328,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 graduationDate:
                                   m.graduationDate || estimateGraduationDate(m.yearOfStudy),
                                 status: m.status,
-                                photoDataUrl: m.photoDataUrl,
+                                photoDataUrl: studentPhoto,
                               });
                             }}
                             className="px-2 py-1 rounded-md border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1"
@@ -1294,12 +1417,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
               <div className="p-3 rounded-lg bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 flex flex-wrap items-center gap-3">
                 {memberEditDraft.photoDataUrl ? (
-                  <img
-                    src={memberEditDraft.photoDataUrl}
-                    alt={memberEditDraft.fullName}
-                    referrerPolicy="no-referrer"
-                    className="w-12 h-12 rounded-full object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setViewingStudentPhoto({
+                        fullName: memberEditDraft.fullName,
+                        regNumber: memberEditDraft.regNumber,
+                        subtitle: `${memberEditDraft.program} · ${memberEditDraft.yearOfStudy}`,
+                        email: memberEditDraft.email,
+                        phone: memberEditDraft.phone,
+                        status: memberEditDraft.status,
+                        photoDataUrl: memberEditDraft.photoDataUrl as string,
+                      })
+                    }
+                    title="Click to view full-size photo"
+                    className="shrink-0 w-14 h-14 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all"
+                  >
+                    <img
+                      src={memberEditDraft.photoDataUrl}
+                      alt={memberEditDraft.fullName}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
                 ) : (
                   <div className="w-12 h-12 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 flex items-center justify-center shrink-0">
                     <Camera className="w-4 h-4" />
@@ -4021,19 +4161,46 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   const delegateRec = db.delegatedAdmins.find(
                     (d) => d.email.trim().toLowerCase() === acc.email.trim().toLowerCase()
                   );
+                  const accountPhoto = resolveStudentPhoto(
+                    acc.regNumber,
+                    acc.email,
+                    acc.photoDataUrl
+                  );
                   return (
                     <div key={acc.id} className="py-3 space-y-2.5 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2.5 min-w-0">
-                          {acc.photoDataUrl ? (
-                            <img
-                              src={acc.photoDataUrl}
-                              alt={acc.fullName}
-                              referrerPolicy="no-referrer"
-                              className="w-8 h-8 rounded-full object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
-                            />
+                          {accountPhoto ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setViewingStudentPhoto({
+                                  fullName: acc.fullName,
+                                  regNumber: acc.regNumber,
+                                  subtitle: `${acc.program} · ${acc.yearOfStudy}`,
+                                  email: hidePrimaryFromDelegate
+                                    ? 'Confidential'
+                                    : acc.email,
+                                  phone: hidePrimaryFromDelegate ? undefined : acc.phone,
+                                  status: acc.membershipStatus ?? 'Active',
+                                  photoDataUrl: accountPhoto,
+                                })
+                              }
+                              title={`View photo of ${acc.fullName}`}
+                              className="group relative shrink-0 w-11 h-11 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all"
+                            >
+                              <img
+                                src={accountPhoto}
+                                alt={acc.fullName}
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 flex items-center justify-center transition-colors">
+                                <Eye className="w-3.5 h-3.5 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </span>
+                            </button>
                           ) : (
-                            <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-[11px] font-semibold shrink-0">
+                            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-[11px] font-semibold shrink-0 border border-stone-200/70 dark:border-zinc-800">
                               {initials}
                             </div>
                           )}
@@ -4044,9 +4211,33 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <p className="text-stone-500 truncate">
                               {hidePrimaryFromDelegate ? 'Confidential Primary Admin' : acc.email}
                             </p>
-                            <p className="text-[11px] text-stone-500 font-mono-tabular">
-                              {acc.membershipStatus === 'Alumni' ? 'Alumni' : 'Active'} · Self-Edits:{' '}
-                              {acc.profileEditCount ?? 0}/2
+                            <p className="text-[11px] text-stone-500 font-mono-tabular flex flex-wrap items-center gap-x-2">
+                              <span>
+                                {acc.membershipStatus === 'Alumni' ? 'Alumni' : 'Active'} · Self-Edits:{' '}
+                                {acc.profileEditCount ?? 0}/2
+                              </span>
+                              {accountPhoto && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewingStudentPhoto({
+                                      fullName: acc.fullName,
+                                      regNumber: acc.regNumber,
+                                      subtitle: `${acc.program} · ${acc.yearOfStudy}`,
+                                      email: hidePrimaryFromDelegate
+                                        ? 'Confidential'
+                                        : acc.email,
+                                      phone: hidePrimaryFromDelegate ? undefined : acc.phone,
+                                      status: acc.membershipStatus ?? 'Active',
+                                      photoDataUrl: accountPhoto,
+                                    })
+                                  }
+                                  className="font-sans font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  Photo
+                                </button>
+                              )}
                             </p>
                           </div>
                         </div>
@@ -4078,7 +4269,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     graduationDate:
                                       acc.graduationDate || estimateGraduationDate(acc.yearOfStudy),
                                     membershipStatus: acc.membershipStatus ?? 'Active',
-                                    photoDataUrl: acc.photoDataUrl,
+                                    photoDataUrl: accountPhoto,
                                     resetEditCount: false,
                                   });
                                 }
@@ -4192,12 +4383,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         >
                           <div className="p-2.5 rounded-lg bg-white dark:bg-zinc-950 border border-stone-200 dark:border-zinc-800 flex flex-wrap items-center gap-3">
                             {accountEditDraft.photoDataUrl ? (
-                              <img
-                                src={accountEditDraft.photoDataUrl}
-                                alt={accountEditDraft.fullName}
-                                referrerPolicy="no-referrer"
-                                className="w-10 h-10 rounded-full object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
-                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setViewingStudentPhoto({
+                                    fullName: accountEditDraft.fullName,
+                                    regNumber: accountEditDraft.regNumber,
+                                    subtitle: `${accountEditDraft.program} · ${accountEditDraft.yearOfStudy}`,
+                                    email: accountEditDraft.email,
+                                    phone: accountEditDraft.phone,
+                                    status: accountEditDraft.membershipStatus,
+                                    photoDataUrl: accountEditDraft.photoDataUrl as string,
+                                  })
+                                }
+                                title="Click to view full-size photo"
+                                className="shrink-0 w-12 h-12 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all"
+                              >
+                                <img
+                                  src={accountEditDraft.photoDataUrl}
+                                  alt={accountEditDraft.fullName}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              </button>
                             ) : (
                               <div className="w-10 h-10 rounded-full bg-stone-100 dark:bg-zinc-800 text-stone-500 flex items-center justify-center shrink-0">
                                 <Camera className="w-4 h-4" />
@@ -4741,6 +4949,68 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {/* Admin-Only Student Photo Lightbox Viewer */}
+      {viewingStudentPhoto && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setViewingStudentPhoto(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Photo of ${viewingStudentPhoto.fullName}`}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white truncate">
+                  {viewingStudentPhoto.fullName}
+                </h3>
+                <p className="text-xs font-mono-tabular text-stone-500 dark:text-zinc-400 truncate">
+                  {viewingStudentPhoto.regNumber}
+                  {viewingStudentPhoto.status ? ` · ${viewingStudentPhoto.status}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingStudentPhoto(null)}
+                className="p-2 rounded-lg text-stone-500 hover:text-stone-900 hover:bg-stone-100 dark:text-zinc-400 dark:hover:text-white dark:hover:bg-zinc-800 shrink-0"
+                aria-label="Close photo viewer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="bg-stone-950/95 flex items-center justify-center p-3">
+              <img
+                src={viewingStudentPhoto.photoDataUrl}
+                alt={viewingStudentPhoto.fullName}
+                referrerPolicy="no-referrer"
+                className="max-h-[65vh] w-auto max-w-full rounded-lg object-contain"
+              />
+            </div>
+            <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-stone-600 dark:text-zinc-300">
+              <div className="space-y-0.5 min-w-0">
+                <p className="font-medium text-stone-900 dark:text-white truncate">
+                  {viewingStudentPhoto.subtitle}
+                </p>
+                <p className="font-mono-tabular text-stone-500 dark:text-zinc-400 truncate">
+                  {viewingStudentPhoto.email}
+                  {viewingStudentPhoto.phone ? ` · ${viewingStudentPhoto.phone}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingStudentPhoto(null)}
+                className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white font-semibold shrink-0 self-start sm:self-auto"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
