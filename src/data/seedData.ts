@@ -362,8 +362,23 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   // 2025 / 2026 Executive Archive (Busitema University Muslim Students' Association @ Nagongera)
   {
-    id: 'ldr-2025-1',
+    id: 'ldr-2025-11',
     rankOrder: 1,
+    fullName: 'Wasswa Ashraf',
+    title: 'Chairperson',
+    wing: 'Nagongera Campus Executive',
+    portfolio: 'Chairperson',
+    facultyProgram: 'Busitema University — Nagongera Campus',
+    yearOfStudy: 'Executive',
+    term: '2025 / 2026',
+    email: '',
+    phone: '',
+    photoUrl: '/assets/leaders_2024/wasswa_ashiraf_2024.jpg',
+    mandate: 'Presided over the 2025/2026 BUMSA Nagongera Campus Executive, representing Muslim students and overseeing association governance.',
+  },
+  {
+    id: 'ldr-2025-1',
+    rankOrder: 2,
     fullName: 'Ssembusi Kassim',
     title: 'Imam',
     wing: 'Nagongera Campus Executive',
@@ -378,7 +393,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-2',
-    rankOrder: 2,
+    rankOrder: 3,
     fullName: 'Mivule Abdul Shakul',
     title: 'Ass. Imam',
     wing: 'Nagongera Campus Executive',
@@ -393,7 +408,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-3',
-    rankOrder: 3,
+    rankOrder: 4,
     fullName: 'Kemba Aisha',
     title: 'Shekhat',
     wing: 'Sisters Affairs & Amirah',
@@ -408,7 +423,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-4',
-    rankOrder: 4,
+    rankOrder: 5,
     fullName: 'Nansamba Husna',
     title: 'Secretary',
     wing: 'Nagongera Campus Executive',
@@ -423,7 +438,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-5',
-    rankOrder: 5,
+    rankOrder: 6,
     fullName: 'Namaganda Lukiya',
     title: 'Treasurer',
     wing: 'Nagongera Campus Executive',
@@ -438,7 +453,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-6',
-    rankOrder: 6,
+    rankOrder: 7,
     fullName: 'Makiika Abdul Rahman',
     title: 'Ass. Treasurer',
     wing: 'Nagongera Campus Executive',
@@ -453,7 +468,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-7',
-    rankOrder: 7,
+    rankOrder: 8,
     fullName: 'Waiswa Iman',
     title: 'Projects Manager',
     wing: 'Nagongera Campus Executive',
@@ -468,7 +483,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-8',
-    rankOrder: 8,
+    rankOrder: 9,
     fullName: 'Namukoma Saum',
     title: 'Ass. Projects Manager',
     wing: 'Nagongera Campus Executive',
@@ -483,7 +498,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-9',
-    rankOrder: 9,
+    rankOrder: 10,
     fullName: 'Ssentumbwe Hamis',
     title: 'General Duties',
     wing: 'Nagongera Campus Executive',
@@ -498,7 +513,7 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
   },
   {
     id: 'ldr-2025-10',
-    rankOrder: 10,
+    rankOrder: 11,
     fullName: 'Bogere Sharif',
     title: 'General Advisor',
     wing: 'Patronage & Advisory',
@@ -510,21 +525,6 @@ export const INITIAL_LEADERS: LeaderProfile[] = [
     phone: '',
     photoUrl: '/assets/leaders_2024/bogere_sharif.jpg',
     mandate: 'Provided general counsel, institutional continuity, and mentorship to the 2025/2026 Executive Committee.',
-  },
-  {
-    id: 'ldr-2025-11',
-    rankOrder: 11,
-    fullName: 'Wasswa Ashraf',
-    title: 'Chief Advisor',
-    wing: 'Patronage & Advisory',
-    portfolio: 'Chief Advisor',
-    facultyProgram: 'Busitema University — Nagongera Campus',
-    yearOfStudy: 'Executive',
-    term: '2025 / 2026',
-    email: '',
-    phone: '',
-    photoUrl: '/assets/leaders_2024/wasswa_ashiraf_2024.jpg',
-    mandate: 'Provided spiritual counsel, institutional continuity, and executive mentorship during the 2025/2026 term.',
   },
   {
     id: 'ldr-2025-12',

@@ -75,7 +75,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 21,
+      version: 22,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],
@@ -134,6 +134,31 @@ function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; change
       (nameLower.includes('masimo') && nameLower.includes('shamina'));
     if (isMasimoShamina && fullName !== 'Masibo Shamina') {
       updated = {...updated, fullName: 'Masibo Shamina'};
+      changed = true;
+    }
+
+    const termNorm = (typeof rec.term === 'string' ? rec.term : '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '');
+    const isWasswa2025 =
+      id === 'ldr-2025-11' ||
+      (nameLower.includes('wasswa') &&
+        (nameLower.includes('ashraf') || nameLower.includes('ashiraf')) &&
+        termNorm === '2025/2026');
+    if (
+      isWasswa2025 &&
+      (titleLower === 'chief advisor' || portfolioLower === 'chief advisor')
+    ) {
+      updated = {
+        ...updated,
+        rankOrder: 1,
+        title: 'Chairperson',
+        portfolio: 'Chairperson',
+        wing: 'Nagongera Campus Executive',
+        mandate:
+          'Presided over the 2025/2026 BUMSA Nagongera Campus Executive, representing Muslim students and overseeing association governance.',
+      };
       changed = true;
     }
 
