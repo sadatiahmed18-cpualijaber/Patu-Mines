@@ -47,7 +47,7 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
-const CURRENT_SCHEMA_VERSION = 18;
+const CURRENT_SCHEMA_VERSION = 21;
 const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
 const DEFAULT_PRIMARY_ADMIN_EMAIL = 'sadatiahmed18@gmail.com';
 const DEFAULT_PRIMARY_ADMIN_NAME = 'Ahmed Sadati';
@@ -603,6 +603,9 @@ function loadDatabase(): BumsaDatabaseState {
     const needsV13 = storedVersion < 13;
     const needsV14 = storedVersion < 14;
     const needsV15 = storedVersion < 15;
+    const needsV19 = storedVersion < 19;
+    const needsV20 = storedVersion < 20;
+    const needsV21 = storedVersion < 21;
 
     const rawAccounts = Array.isArray(parsed.accounts) ? parsed.accounts : defaults.accounts;
     const rawMembers = Array.isArray(parsed.members) ? parsed.members : defaults.members;
@@ -676,7 +679,7 @@ function loadDatabase(): BumsaDatabaseState {
       return false;
     };
 
-    const leadersWithV7 = needsV7 || needsV8 || needsV9 || needsV10 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15
+    const leadersWithV7 = needsV7 || needsV8 || needsV9 || needsV10 || needsV11 || needsV12 || needsV13 || needsV14 || needsV15 || needsV19 || needsV20 || needsV21
       ? [
           ...baseLeaders.map((existing) => {
             if (!needsV8 && !needsV9 && !needsV10 && !needsV11 && !needsV12 && !needsV13 && !needsV14 && !needsV15) return existing;

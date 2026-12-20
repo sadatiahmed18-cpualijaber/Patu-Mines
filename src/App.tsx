@@ -161,6 +161,12 @@ export default function App() {
             '/assets/leaders_2024/ssentumbwe_hamis.jpg',
             '/assets/leaders_2024/wephukulu_edrisa.jpg',
             '/assets/leaders_2024/mafabi_abdallah.jpg',
+            '/assets/leaders_2025/ssembusi_kassim.jpg',
+            '/assets/leaders_2025/mivule_abdul_shakul.jpg',
+            '/assets/leaders_2025/nansamba_husna.jpg',
+            '/assets/leaders_2025/makiika_abdul_rahman.jpg',
+            '/assets/leaders_2025/waiswa_iman.jpg',
+            '/assets/leaders_2025/lubega_abdul_aziz.jpg',
             '/manifest.webmanifest',
           ];
           await Promise.all(
