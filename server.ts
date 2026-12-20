@@ -75,7 +75,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 22,
+      version: 23,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],
@@ -158,6 +158,22 @@ function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; change
         wing: 'Nagongera Campus Executive',
         mandate:
           'Presided over the 2025/2026 BUMSA Nagongera Campus Executive, representing Muslim students and overseeing association governance.',
+      };
+      changed = true;
+    }
+
+    const isHamis2025 =
+      id === 'ldr-2025-9' ||
+      (nameLower.includes('ssentumbwe') &&
+        nameLower.includes('hamis') &&
+        termNorm === '2025/2026');
+    if (
+      isHamis2025 &&
+      updated.photoUrl === '/assets/leaders_2024/ssentumbwe_hamis.jpg'
+    ) {
+      updated = {
+        ...updated,
+        photoUrl: '/assets/leaders_2025/ssentumbwe_hamis.jpg',
       };
       changed = true;
     }

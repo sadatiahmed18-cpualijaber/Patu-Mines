@@ -167,6 +167,10 @@ export default function App() {
             '/assets/leaders_2025/makiika_abdul_rahman.jpg',
             '/assets/leaders_2025/waiswa_iman.jpg',
             '/assets/leaders_2025/lubega_abdul_aziz.jpg',
+            '/assets/leaders_2025/mugoya_abdul_rahman.jpg',
+            '/assets/leaders_2025/ssentumbwe_hamis.jpg',
+            '/assets/leaders_2025/nakadama_salama.jpg',
+            '/assets/leaders_2025/muduwa_aisha.jpg',
             '/manifest.webmanifest',
           ];
           await Promise.all(
