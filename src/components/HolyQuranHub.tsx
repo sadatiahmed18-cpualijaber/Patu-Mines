@@ -36,6 +36,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ARABIC_SCRIPT_OPTIONS,
   areStarterTracksCachedAllReciters,
   countAllCachedAudioFiles,
   countCachedScriptSurahs,
@@ -44,7 +45,9 @@ import {
   fetchAndCacheAudioUrl,
   fetchSurahAyahs,
   fetchSurahWordByWord,
+  getAyahArabicForScript,
   getAyahAudioUrl,
+  getBismillahForScript,
   getCachedAudioObjectUrl,
   getSurahAudioUrl,
   getSurahStartPage,
@@ -55,7 +58,7 @@ import {
   removeSurahFromOfflineCache,
   SURAH_CATALOG,
 } from '../data/quranCatalog';
-import {AyahItem, StudentAccount} from '../types/bumsa';
+import {ArabicScriptStyle, AyahItem, StudentAccount} from '../types/bumsa';
 import {
   analyzeArabicForTajweed,
   BISMILLAH_ENGLISH,
@@ -83,6 +86,7 @@ const FONT_STEP_KEY = 'bumsa_quran_font_step_v1';
 const SCRIPT_VERSIONS_KEY = 'bumsa_quran_versions_v1';
 const LAST_READ_KEY = 'bumsa_quran_last_read_v1';
 const WBW_ENABLED_KEY = 'bumsa_quran_wbw_enabled_v1';
+const ARABIC_SCRIPT_KEY = 'bumsa_quran_arabic_script_v1';
 const QURAN_HOME_BG = '/assets/aistudio/IMG-20261217-WA0007_3342c1ff.jpg';
 
 interface LastReadState {
@@ -532,6 +536,30 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
     }
     return {arabic: true, latin: true, english: true};
   });
+
+  // Arabic script style: Uthmani | Simple | Simple Clean
+  const [arabicScript, setArabicScript] = useState<ArabicScriptStyle>(() => {
+    try {
+      const raw = localStorage.getItem(ARABIC_SCRIPT_KEY);
+      if (raw === 'uthmani' || raw === 'simple' || raw === 'simple-clean') {
+        return raw;
+      }
+    } catch {
+      // Ignore read error
+    }
+    return 'uthmani';
+  });
+  const handleSelectArabicScript = (style: ArabicScriptStyle) => {
+    setArabicScript(style);
+    try {
+      localStorage.setItem(ARABIC_SCRIPT_KEY, style);
+    } catch {
+      // Ignore storage error
+    }
+  };
+  const arabicFontClass =
+    arabicScript === 'uthmani' ? 'font-arabic-uthmani' : 'font-arabic';
+  const effectiveTajweedEnabled = tajweedEnabled && arabicScript !== 'simple-clean';
 
   // Font Size Step (0..5 -> 18px..48px)
   const [fontStep, setFontStep] = useState<number>(() => {
@@ -2074,7 +2102,22 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-3 shrink-0">
+              <div className="flex items-center gap-2.5 shrink-0">
+                <select
+                  value={arabicScript}
+                  onChange={(e) =>
+                    handleSelectArabicScript(e.target.value as ArabicScriptStyle)
+                  }
+                  aria-label="Choose Arabic script"
+                  title="Choose Arabic script"
+                  className="px-2 py-1 rounded-md border border-stone-300 dark:border-zinc-700 bg-white dark:bg-[#151515] text-[11px] font-semibold text-stone-700 dark:text-zinc-200 focus:outline-none focus:border-[#C8A464]"
+                >
+                  {ARABIC_SCRIPT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   onClick={() => {
@@ -2167,6 +2210,30 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                     </div>
                   </div>
 
+                  {/* Arabic Script Selector: Uthmani | Simple | Simple Clean */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-zinc-400">
+                      Arabic Script:
+                    </span>
+                    <div className="flex items-center gap-1 p-0.5 bg-stone-200/70 dark:bg-[#121212] rounded-lg">
+                      {ARABIC_SCRIPT_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSelectArabicScript(opt.id)}
+                          title={opt.hint}
+                          className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
+                            arabicScript === opt.id
+                              ? 'bg-[#C8A464] text-[#1A1610]'
+                              : 'text-stone-600 dark:text-zinc-300 hover:text-stone-950 dark:hover:text-white'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   {/* Font Size + Tajweed */}
                   <div className="flex flex-wrap items-center gap-2">
                     <div className="flex items-center gap-1 border border-stone-200 dark:border-[#333] rounded-lg p-1 bg-white dark:bg-[#121212]">
@@ -2245,6 +2312,12 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                     )}
                   </div>
                 </div>
+                {tajweedEnabled && arabicScript === 'simple-clean' && (
+                  <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                    Simple Clean hides vowel marks. Switch to <strong>Uthmani</strong> or{' '}
+                    <strong>Simple</strong> script to see colored Tajweed rules.
+                  </p>
+                )}
               </div>
             )}
 
@@ -2558,12 +2631,14 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                     {versions.arabic && (
                       <p
                         dir="rtl"
-                        className={`font-arabic text-[#8E6B28] dark:text-[#DFBD7C] ${currentFontScale.arabicClass}`}
+                        className={`${arabicFontClass} text-[#8E6B28] dark:text-[#DFBD7C] ${currentFontScale.arabicClass}`}
                       >
                         <TajweedArabicText
-                          arabicText="بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ"
-                          tajweedText={BISMILLAH_TAJWEED}
-                          tajweedEnabled={tajweedEnabled}
+                          arabicText={getBismillahForScript(arabicScript)}
+                          tajweedText={
+                            arabicScript === 'uthmani' ? BISMILLAH_TAJWEED : undefined
+                          }
+                          tajweedEnabled={effectiveTajweedEnabled}
                           highlightedRuleCode={inspectedRule?.rule.code}
                           onInspectRule={handleInspectRule}
                         />
@@ -2655,7 +2730,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                     {versions.arabic && (
                       <div
                         dir="rtl"
-                        className={`p-5 sm:p-8 font-arabic text-justify text-stone-950 dark:text-[#FAF6ED] ${currentFontScale.arabicClass}`}
+                        className={`p-5 sm:p-8 ${arabicFontClass} text-justify text-stone-950 dark:text-[#FAF6ED] ${currentFontScale.arabicClass}`}
                       >
                         <div className="pb-2 leading-[2.45em] bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_calc(2.45em_-_1px),rgba(148,163,184,0.28)_calc(2.45em_-_1px),rgba(148,163,184,0.28)_2.45em)]">
                           {mushafPageAyahs.map((ayah) => {
@@ -2692,9 +2767,11 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                                 }`}
                               >
                                 <TajweedArabicText
-                                  arabicText={ayah.arabic}
-                                  tajweedText={ayah.tajweed}
-                                  tajweedEnabled={tajweedEnabled}
+                                  arabicText={getAyahArabicForScript(ayah, arabicScript)}
+                                  tajweedText={
+                                    arabicScript === 'uthmani' ? ayah.tajweed : undefined
+                                  }
+                                  tajweedEnabled={effectiveTajweedEnabled}
                                   highlightedRuleCode={inspectedRule?.rule.code}
                                   interactiveMode={mushafTapMode === 'tajweed'}
                                   onInspectRule={handleInspectRule}
@@ -3019,12 +3096,14 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                               {versions.arabic && (
                                 <p
                                   dir="rtl"
-                                  className={`font-arabic text-stone-950 dark:text-white text-right ${currentFontScale.arabicClass}`}
+                                  className={`${arabicFontClass} text-stone-950 dark:text-white text-right ${currentFontScale.arabicClass}`}
                                 >
                                   <TajweedArabicText
-                                    arabicText={ayah.arabic}
-                                    tajweedText={ayah.tajweed}
-                                    tajweedEnabled={tajweedEnabled}
+                                    arabicText={getAyahArabicForScript(ayah, arabicScript)}
+                                    tajweedText={
+                                      arabicScript === 'uthmani' ? ayah.tajweed : undefined
+                                    }
+                                    tajweedEnabled={effectiveTajweedEnabled}
                                     highlightedRuleCode={inspectedRule?.rule.code}
                                     onInspectRule={handleInspectRule}
                                   />
@@ -3134,12 +3213,14 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                               {versions.arabic && (
                                 <p
                                   dir="rtl"
-                                  className={`font-arabic text-stone-950 dark:text-white text-right ${currentFontScale.arabicClass}`}
+                                  className={`${arabicFontClass} text-stone-950 dark:text-white text-right ${currentFontScale.arabicClass}`}
                                 >
                                   <TajweedArabicText
-                                    arabicText={ayah.arabic}
-                                    tajweedText={ayah.tajweed}
-                                    tajweedEnabled={tajweedEnabled}
+                                    arabicText={getAyahArabicForScript(ayah, arabicScript)}
+                                    tajweedText={
+                                      arabicScript === 'uthmani' ? ayah.tajweed : undefined
+                                    }
+                                    tajweedEnabled={effectiveTajweedEnabled}
                                     highlightedRuleCode={inspectedRule?.rule.code}
                                     onInspectRule={handleInspectRule}
                                   />{' '}

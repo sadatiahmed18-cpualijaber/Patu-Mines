@@ -29,6 +29,11 @@
   direction: rtl;
 }
 
+.font-arabic-uthmani {
+  font-family: "Amiri Quran", "Amiri", "Traditional Arabic", serif;
+  direction: rtl;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

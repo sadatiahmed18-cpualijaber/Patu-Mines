@@ -290,12 +290,16 @@ export interface QuranReciter {
   country: string;
 }
 
+export type ArabicScriptStyle = 'uthmani' | 'simple' | 'simple-clean';
+
 export interface AyahItem {
   numberInSurah: number;
   globalNumber: number;
   juz?: number;
   page?: number;
   arabic: string;
+  arabicSimple?: string;
+  arabicSimpleClean?: string;
   tajweed?: string;
   latin?: string;
   english: string;

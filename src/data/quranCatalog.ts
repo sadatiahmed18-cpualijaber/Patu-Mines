@@ -1,4 +1,60 @@
-import {AyahItem, QuranReciter, SurahMeta} from '../types/bumsa';
+import {ArabicScriptStyle, AyahItem, QuranReciter, SurahMeta} from '../types/bumsa';
+
+export const ARABIC_SCRIPT_OPTIONS: ReadonlyArray<{
+  id: ArabicScriptStyle;
+  label: string;
+  shortLabel: string;
+  hint: string;
+}> = [
+  {
+    id: 'uthmani',
+    label: 'Uthmani',
+    shortLabel: 'Uthmani',
+    hint: 'Classic Madinah Mushaf script with full Uthmani signs and Tajweed',
+  },
+  {
+    id: 'simple',
+    label: 'Simple',
+    shortLabel: 'Simple',
+    hint: 'Modern Arabic spelling with vowel marks (tashkeel)',
+  },
+  {
+    id: 'simple-clean',
+    label: 'Simple Clean',
+    shortLabel: 'Clean',
+    hint: 'Plain clean Arabic letters without vowel marks',
+  },
+];
+
+export function stripArabicDiacritics(text: string): string {
+  return text
+    .replace(/\u0671/g, 'ا')
+    .replace(/[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getAyahArabicForScript(ayah: AyahItem, script: ArabicScriptStyle): string {
+  if (script === 'simple') {
+    return ayah.arabicSimple && ayah.arabicSimple.trim() ? ayah.arabicSimple : ayah.arabic;
+  }
+  if (script === 'simple-clean') {
+    return ayah.arabicSimpleClean && ayah.arabicSimpleClean.trim()
+      ? ayah.arabicSimpleClean
+      : stripArabicDiacritics(ayah.arabicSimple || ayah.arabic);
+  }
+  return ayah.arabic;
+}
+
+export function getBismillahForScript(script: ArabicScriptStyle): string {
+  if (script === 'simple') {
+    return 'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ';
+  }
+  if (script === 'simple-clean') {
+    return 'بسم الله الرحمن الرحيم';
+  }
+  return 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
+}
 
 export const QURAN_RECITERS: QuranReciter[] = [
   {
@@ -589,12 +645,19 @@ function markSurahInIndex(surahNumbers: number[]): void {
   }
 }
 
+const BISMILLAH_PREFIXES = [
+  'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ',
+  'بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ',
+  'بسم الله الرحمن الرحيم',
+];
+
 function stripLeadingBismillah(text: string, surahNumber: number, ayahNumber: number): string {
-  if (surahNumber === 1 || surahNumber === 9 || ayahNumber !== 1) return text;
   const clean = text.replace(/^\uFEFF/, '');
-  const prefix = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ';
-  if (clean.startsWith(prefix)) {
-    return clean.slice(prefix.length).trim();
+  if (surahNumber === 1 || surahNumber === 9 || ayahNumber !== 1) return clean;
+  for (const prefix of BISMILLAH_PREFIXES) {
+    if (clean.startsWith(prefix)) {
+      return clean.slice(prefix.length).trim();
+    }
   }
   return clean;
 }
@@ -616,7 +679,14 @@ function stripLeadingBismillahTajweed(
 function hasCompleteEditions(ayahs: AyahItem[]): boolean {
   if (ayahs.length === 0) return false;
   const first = ayahs[0];
-  return Boolean(first.tajweed && first.latin && first.juz && first.page);
+  return Boolean(
+    first.tajweed &&
+      first.latin &&
+      first.juz &&
+      first.page &&
+      first.arabicSimple &&
+      first.arabicSimpleClean
+  );
 }
 
 export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> {
@@ -653,10 +723,10 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
     }
   }
 
-  // 3. Fetch full 4-edition bundle (Arabic Uthmani, Tajweed, Latin Arabic, English + Juz)
+  // 3. Fetch full 6-edition bundle (Uthmani, Tajweed, Latin Arabic, English, Simple, Simple Clean + Juz/Page)
   try {
     const response = await fetch(
-      `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,quran-tajweed,en.transliteration,en.sahih`
+      `https://api.alquran.cloud/v1/surah/${surahNumber}/editions/quran-uthmani,quran-tajweed,en.transliteration,en.sahih,quran-simple,quran-simple-clean`
     );
     if (response.ok) {
       const payload = await response.json();
@@ -669,6 +739,8 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
         const tajweedEdition = payload.data[1];
         const latinEdition = payload.data[2];
         const englishEdition = payload.data[3];
+        const simpleEdition = payload.data[4];
+        const simpleCleanEdition = payload.data[5];
         const ayahs: AyahItem[] = arabicEdition.ayahs.map(
           (
             a: {
@@ -679,16 +751,31 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
               text: string;
             },
             idx: number
-          ) => ({
-            numberInSurah: a.numberInSurah,
-            globalNumber: a.number,
-            juz: a.juz,
-            page: a.page,
-            arabic: stripLeadingBismillah(a.text, surahNumber, a.numberInSurah),
-            tajweed: tajweedEdition.ayahs[idx]?.text ?? '',
-            latin: latinEdition.ayahs[idx]?.text ?? '',
-            english: englishEdition.ayahs[idx]?.text ?? '',
-          })
+          ) => {
+            const uthmaniText = stripLeadingBismillah(a.text, surahNumber, a.numberInSurah);
+            const simpleRaw = simpleEdition?.ayahs?.[idx]?.text ?? '';
+            const simpleCleanRaw = simpleCleanEdition?.ayahs?.[idx]?.text ?? '';
+            return {
+              numberInSurah: a.numberInSurah,
+              globalNumber: a.number,
+              juz: a.juz,
+              page: a.page,
+              arabic: uthmaniText,
+              arabicSimple: simpleRaw
+                ? stripLeadingBismillah(simpleRaw, surahNumber, a.numberInSurah)
+                : undefined,
+              arabicSimpleClean: simpleCleanRaw
+                ? stripLeadingBismillah(simpleCleanRaw, surahNumber, a.numberInSurah)
+                : stripArabicDiacritics(uthmaniText),
+              tajweed: stripLeadingBismillahTajweed(
+                tajweedEdition.ayahs[idx]?.text ?? '',
+                surahNumber,
+                a.numberInSurah
+              ),
+              latin: latinEdition.ayahs[idx]?.text ?? '',
+              english: englishEdition.ayahs[idx]?.text ?? '',
+            };
+          }
         );
         await writeSurahToIdb(surahNumber, ayahs);
         markSurahInIndex([surahNumber]);
@@ -734,25 +821,31 @@ export async function downloadFullQuranScriptOffline(): Promise<{
   cachedSurahs: number;
 }> {
   try {
-    const [arRes, tjRes, laRes, enRes] = await Promise.all([
+    const [arRes, tjRes, laRes, enRes, siRes, scRes] = await Promise.all([
       fetch('https://api.alquran.cloud/v1/quran/quran-uthmani'),
       fetch('https://api.alquran.cloud/v1/quran/quran-tajweed'),
       fetch('https://api.alquran.cloud/v1/quran/en.transliteration'),
       fetch('https://api.alquran.cloud/v1/quran/en.sahih'),
+      fetch('https://api.alquran.cloud/v1/quran/quran-simple').catch(() => null),
+      fetch('https://api.alquran.cloud/v1/quran/quran-simple-clean').catch(() => null),
     ]);
     if (!arRes.ok || !tjRes.ok || !laRes.ok || !enRes.ok) {
       return {ok: false, cachedSurahs: countCachedScriptSurahs()};
     }
-    const [arJson, tjJson, laJson, enJson] = await Promise.all([
+    const [arJson, tjJson, laJson, enJson, siJson, scJson] = await Promise.all([
       arRes.json(),
       tjRes.json(),
       laRes.json(),
       enRes.json(),
+      siRes && siRes.ok ? siRes.json().catch(() => null) : Promise.resolve(null),
+      scRes && scRes.ok ? scRes.json().catch(() => null) : Promise.resolve(null),
     ]);
     const arSurahs = arJson?.data?.surahs;
     const tjSurahs = tjJson?.data?.surahs;
     const laSurahs = laJson?.data?.surahs;
     const enSurahs = enJson?.data?.surahs;
+    const siSurahs = siJson?.data?.surahs;
+    const scSurahs = scJson?.data?.surahs;
     if (
       !Array.isArray(arSurahs) ||
       !Array.isArray(tjSurahs) ||
@@ -770,6 +863,8 @@ export async function downloadFullQuranScriptOffline(): Promise<{
       const tjSurah = tjSurahs[i];
       const laSurah = laSurahs[i];
       const enSurah = enSurahs[i];
+      const siSurah = Array.isArray(siSurahs) ? siSurahs[i] : undefined;
+      const scSurah = Array.isArray(scSurahs) ? scSurahs[i] : undefined;
       const surahNum = Number(arSurah?.number);
       if (!surahNum || !Array.isArray(arSurah?.ayahs)) continue;
       const ayahs: AyahItem[] = arSurah.ayahs.map(
@@ -782,20 +877,31 @@ export async function downloadFullQuranScriptOffline(): Promise<{
             text: string;
           },
           idx: number
-        ) => ({
-          numberInSurah: a.numberInSurah,
-          globalNumber: a.number,
-          juz: a.juz,
-          page: a.page,
-          arabic: stripLeadingBismillah(a.text, surahNum, a.numberInSurah),
-          tajweed: stripLeadingBismillahTajweed(
-            tjSurah?.ayahs?.[idx]?.text ?? '',
-            surahNum,
-            a.numberInSurah
-          ),
-          latin: laSurah?.ayahs?.[idx]?.text ?? '',
-          english: enSurah?.ayahs?.[idx]?.text ?? '',
-        })
+        ) => {
+          const uthmaniText = stripLeadingBismillah(a.text, surahNum, a.numberInSurah);
+          const simpleRaw = siSurah?.ayahs?.[idx]?.text ?? '';
+          const simpleCleanRaw = scSurah?.ayahs?.[idx]?.text ?? '';
+          return {
+            numberInSurah: a.numberInSurah,
+            globalNumber: a.number,
+            juz: a.juz,
+            page: a.page,
+            arabic: uthmaniText,
+            arabicSimple: simpleRaw
+              ? stripLeadingBismillah(simpleRaw, surahNum, a.numberInSurah)
+              : undefined,
+            arabicSimpleClean: simpleCleanRaw
+              ? stripLeadingBismillah(simpleCleanRaw, surahNum, a.numberInSurah)
+              : stripArabicDiacritics(uthmaniText),
+            tajweed: stripLeadingBismillahTajweed(
+              tjSurah?.ayahs?.[idx]?.text ?? '',
+              surahNum,
+              a.numberInSurah
+            ),
+            latin: laSurah?.ayahs?.[idx]?.text ?? '',
+            english: enSurah?.ayahs?.[idx]?.text ?? '',
+          };
+        }
       );
       entries.push({surahNumber: surahNum, ayahs});
       savedNums.push(surahNum);
