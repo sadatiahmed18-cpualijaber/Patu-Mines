@@ -270,15 +270,15 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                 aria-label={`Live BUMSA analog prayer clock showing ${hhStr}:${mmStr}:${ssStr} East Africa Time. Next prayer is ${nextPrayerInfo.next.name} at ${nextPrayerInfo.next.time24}.`}
               >
                 <defs>
-                  {/* Circular clip for the complete unchanged BUMSA logo */}
+                  {/* Full-dial circular clip for the entire unchanged BUMSA logo */}
                   <clipPath id="bumsaLogoCircleClip">
-                    <circle cx={CX} cy={CY} r="118" />
+                    <circle cx={CX} cy={CY} r="196" />
                   </clipPath>
 
-                  {/* Ambient BUMSA gold aura behind the logo bezel */}
+                  {/* Soft gold aura around the full circular logo bezel */}
                   <radialGradient id="bumsaLogoAura" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#EFBC34" stopOpacity="0.45" />
-                    <stop offset="56%" stopColor="#095386" stopOpacity="0.22" />
+                    <stop offset="68%" stopColor="#EFBC34" stopOpacity="0.34" />
+                    <stop offset="86%" stopColor="#095386" stopOpacity="0.18" />
                     <stop offset="100%" stopColor="#03172B" stopOpacity="0" />
                   </radialGradient>
 
@@ -291,9 +291,9 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                   </linearGradient>
 
                   <linearGradient id="bumsaNavyGoldHour" x1="0%" y1="100%" x2="0%" y2="0%">
-                    <stop offset="0%" stopColor="#043057" />
-                    <stop offset="55%" stopColor="#095386" />
-                    <stop offset="100%" stopColor="#09355B" />
+                    <stop offset="0%" stopColor="#031D38" />
+                    <stop offset="55%" stopColor="#09355B" />
+                    <stop offset="100%" stopColor="#04467A" />
                   </linearGradient>
 
                   <filter id="bumsaGoldGlow" x="-40%" y="-40%" width="180%" height="180%">
@@ -308,94 +308,63 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                     <feDropShadow
                       dx="0"
                       dy="2"
-                      stdDeviation="2.4"
+                      stdDeviation="2.6"
                       floodColor="#021120"
-                      floodOpacity="0.72"
+                      floodOpacity="0.58"
                     />
                   </filter>
                 </defs>
 
-                {/* Soft gold halo ringing the entire BUMSA logo */}
-                <circle cx={CX} cy={CY} r="186" fill="url(#bumsaLogoAura)" />
+                {/* Soft outer halo behind full circular logo clock */}
+                <circle cx={CX} cy={CY} r="218" fill="url(#bumsaLogoAura)" />
 
-                {/* Outer bezel rings in BUMSA gold */}
-                <circle
-                  cx={CX}
-                  cy={CY}
-                  r="204"
-                  fill="none"
-                  stroke="#EFBC34"
-                  strokeOpacity="0.28"
-                  strokeWidth="1.2"
-                />
-                <circle
-                  cx={CX}
-                  cy={CY}
-                  r="198"
-                  fill="none"
-                  stroke="#EFBC34"
-                  strokeOpacity="0.62"
-                  strokeWidth="1.1"
-                />
-                <circle
-                  cx={CX}
-                  cy={CY}
-                  r="168"
-                  fill="none"
-                  stroke="#FBF5ED"
-                  strokeOpacity="0.24"
-                  strokeWidth="0.9"
-                  strokeDasharray="3 5"
-                />
-
-                {/* Complete, unchanged BUMSA Logo inside the center circle */}
+                {/* Complete, unchanged BUMSA Logo filling the ENTIRE clock circle */}
                 <g>
-                  {/* Cream base matching the logo background so the entire square logo fits cleanly uncropped */}
-                  <circle cx={CX} cy={CY} r="118" fill="#FBF5ED" />
+                  <circle cx={CX} cy={CY} r="196" fill="#FBF5ED" />
                   <image
                     href={logoSrc}
-                    x={CX - 102}
-                    y={CY - 102}
-                    width="204"
-                    height="204"
+                    x={CX - 168}
+                    y={CY - 168}
+                    width="336"
+                    height="336"
                     preserveAspectRatio="xMidYMid meet"
                     clipPath="url(#bumsaLogoCircleClip)"
                   />
-                  {/* Subtle inner navy + outer gold medallion frame */}
+                  {/* Subtle circular navy & gold outer bezel rings */}
                   <circle
                     cx={CX}
                     cy={CY}
-                    r="118"
+                    r="196"
                     fill="none"
                     stroke="#04467A"
-                    strokeWidth="2.6"
+                    strokeWidth="2.4"
                   />
                   <circle
                     cx={CX}
                     cy={CY}
-                    r="122"
+                    r="200"
                     fill="none"
                     stroke="#EFBC34"
-                    strokeWidth="2.8"
+                    strokeWidth="3.5"
                   />
                   <circle
                     cx={CX}
                     cy={CY}
-                    r="126.5"
+                    r="205.5"
                     fill="none"
                     stroke="#EFBC34"
-                    strokeOpacity="0.35"
-                    strokeWidth="1"
+                    strokeOpacity="0.45"
+                    strokeWidth="1.2"
                   />
                 </g>
 
-                {/* 60-minute precision ticks */}
+                {/* 60-minute precision ticks tucked cleanly around the outer bezel */}
                 <g>
                   {Array.from({length: 60}, (_, i) => {
                     const angle = i * 6;
                     const isHour = i % 5 === 0;
-                    const outer = polarToCartesian(CX, CY, 194, angle);
-                    const inner = polarToCartesian(CX, CY, isHour ? 182 : 188, angle);
+                    const outer = polarToCartesian(CX, CY, 193, angle);
+                    const inner = polarToCartesian(CX, CY, isHour ? 182 : 187, angle);
                     return (
                       <line
                         key={i}
@@ -403,31 +372,34 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                         y1={inner.y}
                         x2={outer.x}
                         y2={outer.y}
-                        stroke={isHour ? '#EFBC34' : '#FBF5ED'}
-                        strokeOpacity={isHour ? '0.92' : '0.42'}
-                        strokeWidth={isHour ? '2' : '1'}
+                        stroke={isHour ? '#09355B' : '#095386'}
+                        strokeOpacity={isHour ? '0.92' : '0.45'}
+                        strokeWidth={isHour ? '2.4' : '1.1'}
                         strokeLinecap="round"
                       />
                     );
                   })}
                 </g>
 
-                {/* Crisp Ivory/Gold Hour Numerals (1–12) */}
+                {/* Crisp Royal Navy Hour Numerals (1–12) with subtle cream halo for full legibility */}
                 <g>
                   {Array.from({length: 12}, (_, i) => {
                     const num = i === 0 ? 12 : i;
                     const angle = i * 30;
-                    const pos = polarToCartesian(CX, CY, 150, angle);
+                    const pos = polarToCartesian(CX, CY, 169, angle);
                     return (
                       <text
                         key={num}
                         x={pos.x}
-                        y={pos.y + 8}
+                        y={pos.y + 7}
                         textAnchor="middle"
                         fontFamily="'Fraunces', Georgia, serif"
-                        fontWeight="600"
-                        fontSize="23"
-                        fill="#FBF5ED"
+                        fontWeight="700"
+                        fontSize="19.5"
+                        fill="#042341"
+                        stroke="#FBF5ED"
+                        strokeWidth="3.2"
+                        paintOrder="stroke"
                       >
                         {num}
                       </text>
@@ -435,11 +407,11 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                   })}
                 </g>
 
-                {/* Active/Focused Prayer Subtle Outer Beam */}
+                {/* Active/Focused Prayer Subtle Outer Indicator Tick */}
                 {(() => {
                   const focusAngle = ((focusEntry.minutesFromMidnight % 720) / 720) * 360;
-                  const beamStart = polarToCartesian(CX, CY, 126, focusAngle);
-                  const beamEnd = polarToCartesian(CX, CY, 168, focusAngle);
+                  const beamStart = polarToCartesian(CX, CY, 152, focusAngle);
+                  const beamEnd = polarToCartesian(CX, CY, 196, focusAngle);
                   return (
                     <line
                       x1={beamStart.x}
@@ -447,17 +419,19 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                       x2={beamEnd.x}
                       y2={beamEnd.y}
                       stroke="#EFBC34"
-                      strokeOpacity="0.6"
-                      strokeWidth="2"
+                      strokeOpacity="0.9"
+                      strokeWidth="2.4"
                       strokeDasharray="4 3"
                     />
                   );
                 })()}
 
-                {/* Prayer Marker Diamonds around the chapter ring */}
+                {/* Prayer Marker Diamonds around the outer rim */}
                 <g>
                   {prayerMarkers.map((pm) => {
                     const isHighlighted = pm.isFocused || pm.isNext;
+                    const outerDot = polarToCartesian(CX, CY, 200, pm.angle);
+                    const outerLbl = polarToCartesian(CX, CY, 224, pm.labelAngle);
                     return (
                       <g
                         key={pm.name}
@@ -465,32 +439,31 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
                         onClick={() => setSelectedPrayer(pm.name)}
                       >
                         <title>{`${pm.name}: ${pm.time24} EAT`}</title>
-                        <g transform={`translate(${pm.dotPos.x}, ${pm.dotPos.y}) rotate(${pm.angle})`}>
+                        <g transform={`translate(${outerDot.x}, ${outerDot.y}) rotate(${pm.angle})`}>
                           {isHighlighted && (
                             <circle
                               r="9.5"
                               fill="#EFBC34"
-                              fillOpacity="0.32"
+                              fillOpacity="0.38"
                               filter="url(#bumsaGoldGlow)"
                             />
                           )}
                           <polygon
-                            points="0,-5.8 4.4,0 0,5.8 -4.4,0"
+                            points="0,-6.2 4.6,0 0,6.2 -4.6,0"
                             fill={isHighlighted ? '#FFE17D' : '#EFBC34'}
                             stroke="#042341"
-                            strokeWidth="1.2"
-                            opacity={isHighlighted ? 1 : 0.85}
+                            strokeWidth="1.4"
                           />
                         </g>
                         <text
-                          x={pm.labelPos.x}
-                          y={pm.labelPos.y + 3}
+                          x={outerLbl.x}
+                          y={outerLbl.y + 3}
                           textAnchor="middle"
                           fontFamily="'Plus Jakarta Sans', sans-serif"
-                          fontSize={isHighlighted ? '10.6' : '9.4'}
+                          fontSize={isHighlighted ? '10.8' : '9.5'}
                           fontWeight={isHighlighted ? '700' : '500'}
                           fill={isHighlighted ? '#FFE17D' : '#DCE7F2'}
-                          opacity={isHighlighted ? 1 : 0.8}
+                          opacity={isHighlighted ? 1 : 0.85}
                         >
                           {PRAYER_SHORT[pm.name]}
                         </text>
