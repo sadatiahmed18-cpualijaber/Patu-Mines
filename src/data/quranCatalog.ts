@@ -599,6 +599,20 @@ function stripLeadingBismillah(text: string, surahNumber: number, ayahNumber: nu
   return clean;
 }
 
+function stripLeadingBismillahTajweed(
+  text: string,
+  surahNumber: number,
+  ayahNumber: number
+): string {
+  if (!text || surahNumber === 1 || surahNumber === 9 || ayahNumber !== 1) return text;
+  const clean = text.replace(/^\uFEFF/, '');
+  const tajweedPrefix = /^بِسْمِ\s+\[h:\d+\[ٱ\]للَّهِ\s+\[h:\d+\[ٱ\]\[l\[ل\]رَّحْمَ\[n\[ـٰ\]نِ\s+\[h:\d+\[ٱ\]\[l\[ل\]رَّح\[p\[ِي\]مِ\s*/;
+  if (tajweedPrefix.test(clean)) {
+    return clean.replace(tajweedPrefix, '').trim();
+  }
+  return stripLeadingBismillah(clean, surahNumber, ayahNumber);
+}
+
 function hasCompleteEditions(ayahs: AyahItem[]): boolean {
   if (ayahs.length === 0) return false;
   const first = ayahs[0];
@@ -774,7 +788,11 @@ export async function downloadFullQuranScriptOffline(): Promise<{
           juz: a.juz,
           page: a.page,
           arabic: stripLeadingBismillah(a.text, surahNum, a.numberInSurah),
-          tajweed: tjSurah?.ayahs?.[idx]?.text ?? '',
+          tajweed: stripLeadingBismillahTajweed(
+            tjSurah?.ayahs?.[idx]?.text ?? '',
+            surahNum,
+            a.numberInSurah
+          ),
           latin: laSurah?.ayahs?.[idx]?.text ?? '',
           english: enSurah?.ayahs?.[idx]?.text ?? '',
         })

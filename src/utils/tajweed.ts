@@ -29,9 +29,9 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     exampleArabic: 'إِنَّ · ثُمَّ',
     textClass: 'text-emerald-700 dark:text-emerald-400',
     badgeClass:
-      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800',
+      'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/80 dark:text-emerald-300 dark:border-emerald-700',
     swatchClass: 'bg-emerald-600 dark:bg-emerald-400',
-    underlineClass: 'decoration-emerald-500/60',
+    underlineClass: 'decoration-emerald-500/70',
   },
   a: {
     code: 'a',
@@ -44,9 +44,9 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     exampleArabic: 'مَن يَقُولُ',
     textClass: 'text-teal-700 dark:text-teal-300',
     badgeClass:
-      'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/70 dark:text-teal-300 dark:border-teal-800',
+      'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/80 dark:text-teal-300 dark:border-teal-700',
     swatchClass: 'bg-teal-600 dark:bg-teal-400',
-    underlineClass: 'decoration-teal-500/60',
+    underlineClass: 'decoration-teal-500/70',
   },
   w: {
     code: 'w',
@@ -59,9 +59,9 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     exampleArabic: 'لَهُم مَّغْفِرَةٌ',
     textClass: 'text-teal-700 dark:text-teal-300',
     badgeClass:
-      'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/70 dark:text-teal-300 dark:border-teal-800',
+      'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/80 dark:text-teal-300 dark:border-teal-700',
     swatchClass: 'bg-teal-600 dark:bg-teal-400',
-    underlineClass: 'decoration-teal-500/60',
+    underlineClass: 'decoration-teal-500/70',
   },
   u: {
     code: 'u',
@@ -72,11 +72,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Completely merge Noon Sakinah (نْ) or Tanween into Laam (ل) or Raa (ر) cleanly with zero nasalization.',
     exampleArabic: 'مِن رَّبِّهِمْ',
-    textClass: 'text-slate-600 dark:text-slate-400',
+    textClass: 'text-slate-600 dark:text-slate-300',
     badgeClass:
-      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700',
-    swatchClass: 'bg-slate-500 dark:bg-slate-400',
-    underlineClass: 'decoration-slate-400/70',
+      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800/90 dark:text-slate-200 dark:border-slate-600',
+    swatchClass: 'bg-slate-500 dark:bg-slate-300',
+    underlineClass: 'decoration-slate-400/80',
   },
   d: {
     code: 'd',
@@ -87,11 +87,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Merge two letters sharing the same articulation point (e.g., د into ت, or ذ into ظ) cleanly into the second letter.',
     exampleArabic: 'قَد تَّبَيَّنَ',
-    textClass: 'text-slate-600 dark:text-slate-400',
+    textClass: 'text-slate-600 dark:text-slate-300',
     badgeClass:
-      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700',
-    swatchClass: 'bg-slate-500 dark:bg-slate-400',
-    underlineClass: 'decoration-slate-400/70',
+      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800/90 dark:text-slate-200 dark:border-slate-600',
+    swatchClass: 'bg-slate-500 dark:bg-slate-300',
+    underlineClass: 'decoration-slate-400/80',
   },
   b: {
     code: 'b',
@@ -102,11 +102,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Merge closely articulated letters (such as لْ into ر or قْ into ك) seamlessly into the following letter.',
     exampleArabic: 'قُل رَّبِّ',
-    textClass: 'text-slate-600 dark:text-slate-400',
+    textClass: 'text-slate-600 dark:text-slate-300',
     badgeClass:
-      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700',
-    swatchClass: 'bg-slate-500 dark:bg-slate-400',
-    underlineClass: 'decoration-slate-400/70',
+      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800/90 dark:text-slate-200 dark:border-slate-600',
+    swatchClass: 'bg-slate-500 dark:bg-slate-300',
+    underlineClass: 'decoration-slate-400/80',
   },
   f: {
     code: 'f',
@@ -117,11 +117,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Softly conceal Noon Sakinah or Tanween between clear pronunciation and merging before 15 letters with a 2-count nasal hum.',
     exampleArabic: 'مِن شَرِّ · أُنزِلَ',
-    textClass: 'text-rose-700 dark:text-rose-400',
+    textClass: 'text-rose-600 dark:text-rose-400',
     badgeClass:
-      'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800',
+      'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-700',
     swatchClass: 'bg-rose-600 dark:bg-rose-400',
-    underlineClass: 'decoration-rose-500/60',
+    underlineClass: 'decoration-rose-500/70',
   },
   c: {
     code: 'c',
@@ -132,11 +132,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Lightly conceal Meem Sakinah (مْ) before Baa (ب) with gentle lip contact and a 2-count Ghunnah.',
     exampleArabic: 'تَرْمِيهِم بِحِجَارَةٍ',
-    textClass: 'text-pink-700 dark:text-pink-400',
+    textClass: 'text-pink-600 dark:text-pink-400',
     badgeClass:
-      'bg-pink-50 text-pink-800 border-pink-200 dark:bg-pink-950/70 dark:text-pink-300 dark:border-pink-800',
+      'bg-pink-50 text-pink-800 border-pink-200 dark:bg-pink-950/80 dark:text-pink-300 dark:border-pink-700',
     swatchClass: 'bg-pink-600 dark:bg-pink-400',
-    underlineClass: 'decoration-pink-500/60',
+    underlineClass: 'decoration-pink-500/70',
   },
   i: {
     code: 'i',
@@ -149,9 +149,9 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     exampleArabic: 'مِنۢ بَعْدِ',
     textClass: 'text-cyan-700 dark:text-cyan-300',
     badgeClass:
-      'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-950/70 dark:text-cyan-300 dark:border-cyan-800',
+      'bg-cyan-50 text-cyan-800 border-cyan-200 dark:bg-cyan-950/80 dark:text-cyan-300 dark:border-cyan-700',
     swatchClass: 'bg-cyan-600 dark:bg-cyan-400',
-    underlineClass: 'decoration-cyan-500/60',
+    underlineClass: 'decoration-cyan-500/70',
   },
   q: {
     code: 'q',
@@ -162,11 +162,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Release a clear echoing bounce on ق، ط، ب، ج، د (Qutb Jad) whenever they carry a Sukoon or when stopping upon them.',
     exampleArabic: 'أَحَدٌ · ٱلْفَلَقِ',
-    textClass: 'text-blue-700 dark:text-blue-400',
+    textClass: 'text-blue-600 dark:text-sky-400',
     badgeClass:
-      'bg-blue-50 text-blue-800 border-blue-200 dark:bg-blue-950/70 dark:text-blue-300 dark:border-blue-800',
-    swatchClass: 'bg-blue-600 dark:bg-blue-400',
-    underlineClass: 'decoration-blue-500/60',
+      'bg-blue-50 text-blue-800 border-blue-200 dark:bg-sky-950/80 dark:text-sky-300 dark:border-sky-700',
+    swatchClass: 'bg-blue-600 dark:bg-sky-400',
+    underlineClass: 'decoration-blue-500/70',
   },
   m: {
     code: 'm',
@@ -177,11 +177,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Stretch the vowel sound for a full 6 counts because a permanent Sukoon or Shaddah follows the Madd letter.',
     exampleArabic: 'ٱلضَّآلِّينَ · الٓمٓ',
-    textClass: 'text-red-800 dark:text-red-400',
+    textClass: 'text-red-700 dark:text-red-400',
     badgeClass:
-      'bg-red-50 text-red-900 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800',
+      'bg-red-50 text-red-900 border-red-200 dark:bg-red-950/80 dark:text-red-300 dark:border-red-700',
     swatchClass: 'bg-red-700 dark:bg-red-400',
-    underlineClass: 'decoration-red-600/60',
+    underlineClass: 'decoration-red-500/70',
   },
   o: {
     code: 'o',
@@ -192,11 +192,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Prolong the vowel for 4 or 5 counts when a Madd letter is followed by a Hamzah (ء) inside the same word or at the start of the next word.',
     exampleArabic: 'إِنَّآ أَعْطَيْنَـٰكَ',
-    textClass: 'text-orange-700 dark:text-orange-400',
+    textClass: 'text-orange-600 dark:text-orange-400',
     badgeClass:
-      'bg-orange-50 text-orange-800 border-orange-200 dark:bg-orange-950/70 dark:text-orange-300 dark:border-orange-800',
+      'bg-orange-50 text-orange-900 border-orange-200 dark:bg-orange-950/80 dark:text-orange-300 dark:border-orange-700',
     swatchClass: 'bg-orange-600 dark:bg-orange-400',
-    underlineClass: 'decoration-orange-500/60',
+    underlineClass: 'decoration-orange-500/70',
   },
   p: {
     code: 'p',
@@ -209,9 +209,9 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     exampleArabic: 'ٱلرَّحِيمِ · نَسْتَعِينُ',
     textClass: 'text-amber-700 dark:text-amber-400',
     badgeClass:
-      'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800',
+      'bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/80 dark:text-amber-300 dark:border-amber-700',
     swatchClass: 'bg-amber-600 dark:bg-amber-400',
-    underlineClass: 'decoration-amber-500/60',
+    underlineClass: 'decoration-amber-500/70',
   },
   n: {
     code: 'n',
@@ -222,11 +222,11 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
     description:
       'Hold the natural elongated Alif (including dagger Alif ـٰ), Waw, or Yaa cleanly for exactly 2 counts without over-stretching.',
     exampleArabic: 'مَـٰلِكِ · ٱلصَّـٰلِحَـٰتِ',
-    textClass: 'text-yellow-700 dark:text-yellow-400',
+    textClass: 'text-yellow-700 dark:text-yellow-300',
     badgeClass:
-      'bg-yellow-50 text-yellow-900 border-yellow-200 dark:bg-yellow-950/70 dark:text-yellow-300 dark:border-yellow-800',
-    swatchClass: 'bg-yellow-600 dark:bg-yellow-400',
-    underlineClass: 'decoration-yellow-500/60',
+      'bg-yellow-50 text-yellow-900 border-yellow-200 dark:bg-yellow-950/80 dark:text-yellow-200 dark:border-yellow-700',
+    swatchClass: 'bg-yellow-600 dark:bg-yellow-300',
+    underlineClass: 'decoration-yellow-500/70',
   },
   h: {
     code: 'h',
@@ -387,6 +387,55 @@ export function analyzeArabicForTajweed(arabicText: string): TajweedSegment[] {
   }
 
   return segments;
+}
+
+export interface AyahTajweedSummary {
+  rule: TajweedRuleInfo;
+  count: number;
+  sample: string;
+}
+
+const RULE_DISPLAY_ORDER = [
+  'm', 'o', 'g', 'a', 'w', 'u', 'f', 'c', 'i', 'q', 'p', 'n', 'd', 'b', 'l', 'h', 's',
+];
+
+/**
+ * Extracts distinct active Tajweed rules present in an ayah (works online via API tags
+ * and offline via the built-in Arabic rule analyzer), prioritizing core recitation rules.
+ */
+export function extractTajweedRulesForAyah(
+  arabicText: string,
+  tajweedText?: string,
+  includeSilent = false
+): AyahTajweedSummary[] {
+  const segments =
+    tajweedText && tajweedText.includes('[')
+      ? parseTajweedText(tajweedText)
+      : analyzeArabicForTajweed(arabicText);
+
+  const grouped = new Map<string, {count: number; sample: string}>();
+  for (const seg of segments) {
+    if (!seg.ruleCode) continue;
+    if (!includeSilent && (seg.ruleCode === 'h' || seg.ruleCode === 's' || seg.ruleCode === 'l')) {
+      continue;
+    }
+    if (!TAJWEED_RULE_META[seg.ruleCode]) continue;
+    const existing = grouped.get(seg.ruleCode);
+    if (existing) {
+      existing.count += 1;
+    } else {
+      grouped.set(seg.ruleCode, {count: 1, sample: seg.text});
+    }
+  }
+
+  return RULE_DISPLAY_ORDER.filter((code) => grouped.has(code)).map((code) => {
+    const data = grouped.get(code)!;
+    return {
+      rule: TAJWEED_RULE_META[code],
+      count: data.count,
+      sample: data.sample,
+    };
+  });
 }
 
 export function getTajweedRule(code?: string): TajweedRuleInfo | null {
