@@ -180,7 +180,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       </section>
 
       {/* Nagongera Daily Prayer Clock & Schedule */}
-      <BumsaPrayerClock onLaunchQibla={() => onNavigate('qibla')} />
+      <BumsaPrayerClock logoSrc={logoSrc} onLaunchQibla={() => onNavigate('qibla')} />
 
       {/* Live Campus Feed & Official BUMSA WhatsApp Groups */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">

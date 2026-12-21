@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo, useState} from 'react';
-import {Compass, Clock, List} from 'lucide-react';
+import {Clock, Compass, List} from 'lucide-react';
+import {BUMSA_LOGO_IMAGE} from '../data/seedData';
 import {
   calculatePrayerTimes,
   calculateQiblaInfo,
@@ -9,6 +10,7 @@ import {
 } from '../utils/islamicMath';
 
 interface BumsaPrayerClockProps {
+  logoSrc?: string;
   onLaunchQibla?: () => void;
 }
 
@@ -69,13 +71,13 @@ function formatCountdown(targetMinutesFromMidnight: number, currentEatMinutes: n
   const h = Math.floor(diffSec / 3600);
   const m = Math.floor((diffSec % 3600) / 60);
   const s = diffSec % 60;
-  const hh = String(h).padStart(2, '0');
-  const mm = String(m).padStart(2, '0');
-  const ss = String(s).padStart(2, '0');
-  return `${hh}:${mm}:${ss}`;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla}) => {
+export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
+  logoSrc = BUMSA_LOGO_IMAGE,
+  onLaunchQibla,
+}) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [viewMode, setViewMode] = useState<'clock' | 'list'>('clock');
   const [selectedPrayer, setSelectedPrayer] = useState<PrayerTimeEntry['name'] | null>(null);
@@ -109,56 +111,21 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
 
   const countdownStr = formatCountdown(nextPrayerInfo.next.minutesFromMidnight, eat.totalMinutes);
 
-  // Subtle geometric 8-point star astrolabe rings (replacing spider web with Islamic horology)
-  const latticePaths = useMemo(() => {
-    const paths: string[] = [];
-    const spokes = 16;
-    const outerR = 138;
-    const innerR = 32;
-    for (let i = 0; i < spokes; i++) {
-      const a = (i * 360) / spokes;
-      const p1 = polarToCartesian(CX, CY, innerR, a);
-      const p2 = polarToCartesian(CX, CY, outerR, a);
-      paths.push(`M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} L ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`);
-    }
-    const rings = [52, 76, 102, 128];
-    for (const r of rings) {
-      const pts: string[] = [];
-      for (let i = 0; i < 8; i++) {
-        const a = i * 45;
-        const p = polarToCartesian(CX, CY, r, a);
-        pts.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
-      }
-      paths.push(`M ${pts.join(' L ')} Z`);
-      const pts2: string[] = [];
-      for (let i = 0; i < 8; i++) {
-        const a = i * 45 + 22.5;
-        const p = polarToCartesian(CX, CY, r * 0.92, a);
-        pts2.push(`${p.x.toFixed(1)},${p.y.toFixed(1)}`);
-      }
-      paths.push(`M ${pts2.join(' L ')} Z`);
-    }
-    return paths;
-  }, []);
-
-  // Precomputed prayer marker positions on outer dial ring (12h face, with smart label separation)
+  // Smart prayer marker positioning on outer dial ring (prevents Sunrise/Maghrib label collision near equator)
   const prayerMarkers = useMemo(() => {
     const raw = prayers.map((p) => {
       const angle = ((p.minutesFromMidnight % 720) / 720) * 360;
-      const isPm = p.minutesFromMidnight >= 720;
       const isFocused = p.name === activeFocusPrayer;
       const isNext = p.name === nextPrayerInfo.next.name;
       return {
         ...p,
         angle,
         labelAngle: angle,
-        isPm,
         isFocused,
         isNext,
       };
     });
 
-    // Separate labels cleanly when two prayers fall near the same 12h position (e.g. Sunrise & Maghrib)
     const sorted = [...raw].sort((a, b) => a.angle - b.angle);
     for (let i = 0; i < sorted.length; i++) {
       const prev = sorted[(i - 1 + sorted.length) % sorted.length];
@@ -174,24 +141,23 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
 
     return sorted.map((item) => ({
       ...item,
-      dotPos: polarToCartesian(CX, CY, 166, item.angle),
+      dotPos: polarToCartesian(CX, CY, 168, item.angle),
       labelPos: polarToCartesian(CX, CY, 224, item.labelAngle),
     }));
   }, [prayers, activeFocusPrayer, nextPrayerInfo.next.name]);
 
-  // Keep letters along a hand readable right-side up when crossing the left half of the dial
+  // Keep BUMSA lettering along each clock stick upright and legible at every angle
   const renderBumsaHandLetters = (
     angle: number,
     positions: number[],
     fontSize: number,
-    color: string,
-    letterWeight: number,
-    glowFilter?: string
+    fillColor: string,
+    strokeColor: string,
+    letterWeight: number
   ) => {
     const norm = ((angle % 360) + 360) % 360;
     const isLeftHalf = norm > 180;
     const letters = ['B', 'U', 'M', 'S', 'A'];
-    // Order letters outward from hub when pointing right; keep readable order left->right when flipped
     return letters.map((ch, idx) => {
       const dist = positions[idx];
       const y = -dist;
@@ -206,9 +172,10 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
             fontFamily="'Fraunces', Georgia, serif"
             fontWeight={letterWeight}
             fontSize={fontSize}
-            fill={color}
-            filter={glowFilter}
-            style={{letterSpacing: '0.02em'}}
+            fill={fillColor}
+            stroke={strokeColor}
+            strokeWidth="0.6"
+            paintOrder="stroke"
           >
             {orderedChar}
           </text>
@@ -218,14 +185,14 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
   };
 
   return (
-    <section className="rounded-2xl overflow-hidden border border-amber-500/25 bg-[#0A0907] text-[#F4E3BC] shadow-lg">
-      {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-4 px-5 sm:px-7 py-5 border-b border-amber-500/15">
+    <section className="rounded-2xl overflow-hidden border border-[#EFBC34]/35 bg-[#042341] text-[#FBF5ED] shadow-lg">
+      {/* Header Row — BUMSA Royal Navy & Gold */}
+      <div className="flex flex-wrap items-center justify-between gap-4 px-5 sm:px-7 py-5 border-b border-[#EFBC34]/20 bg-[#05294A]">
         <div>
-          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#F6E6C2]">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-[#FBF5ED]">
             Nagongera Campus Prayer Times
           </h2>
-          <p className="text-xs text-[#C7B38A] mt-0.5 tabular-nums">
+          <p className="text-xs text-[#C7D7E7] mt-0.5 tabular-nums">
             {NAGONGERA_COORDS.label} · EAT (UTC+3) · Qibla {qibla.bearingDegrees}° {qibla.cardinal}
           </p>
         </div>
@@ -235,7 +202,7 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
           <div
             role="tablist"
             aria-label="Prayer times display format"
-            className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#171410] border border-amber-500/20"
+            className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#041E38] border border-[#EFBC34]/30"
           >
             <button
               type="button"
@@ -244,8 +211,8 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
               onClick={() => setViewMode('clock')}
               className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 viewMode === 'clock'
-                  ? 'bg-[#C8A464] text-[#0D0B08]'
-                  : 'text-[#D6C39B] hover:text-[#FFF3D6]'
+                  ? 'bg-[#EFBC34] text-[#042341]'
+                  : 'text-[#D7E3EE] hover:text-[#FBF5ED]'
               }`}
             >
               <Clock className="w-3.5 h-3.5" />
@@ -258,8 +225,8 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
               onClick={() => setViewMode('list')}
               className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                 viewMode === 'list'
-                  ? 'bg-[#C8A464] text-[#0D0B08]'
-                  : 'text-[#D6C39B] hover:text-[#FFF3D6]'
+                  ? 'bg-[#EFBC34] text-[#042341]'
+                  : 'text-[#D7E3EE] hover:text-[#FBF5ED]'
               }`}
             >
               <List className="w-3.5 h-3.5" />
@@ -271,7 +238,7 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
             <button
               type="button"
               onClick={onLaunchQibla}
-              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-[#E8C988] hover:text-[#FFF3D6] hover:underline whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 text-xs font-semibold text-[#EFBC34] hover:text-[#FFE28A] hover:underline whitespace-nowrap shrink-0"
             >
               <Compass className="w-3.5 h-3.5" />
               Qibla Compass
@@ -282,17 +249,16 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
 
       {viewMode === 'clock' ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          {/* Left / Main Focal Anchor: Obsidian & Gold BUMSA Horological Clock */}
+          {/* Left / Main Focal Anchor: BUMSA Navy & Gold Clock with full unchanged circular logo */}
           <div
             className="lg:col-span-7 relative flex flex-col items-center justify-center px-4 sm:px-8 py-8 sm:py-10 overflow-hidden"
             style={{
               background:
-                'radial-gradient(circle at 50% 44%, rgba(200,154,69,0.18) 0%, rgba(72,51,18,0.16) 28%, rgba(12,10,7,0.96) 64%, #070605 100%)',
+                'radial-gradient(circle at 50% 45%, #0B5591 0%, #09355B 36%, #05233E 70%, #03172B 100%)',
             }}
           >
-            {/* Subtle top inscription matching classic horological presentation */}
-            <p className="text-[11px] font-medium tracking-[0.28em] text-[#C8A464]/80 mb-2 text-center select-none">
-              BUMSA · NAGONGERA CAMPUS
+            <p className="text-[11px] font-semibold tracking-[0.26em] text-[#EFBC34] mb-2 text-center select-none">
+              BUMSA · PROMOTING UNITY
             </p>
 
             {/* Responsive SVG Dial */}
@@ -304,96 +270,126 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                 aria-label={`Live BUMSA analog prayer clock showing ${hhStr}:${mmStr}:${ssStr} East Africa Time. Next prayer is ${nextPrayerInfo.next.name} at ${nextPrayerInfo.next.time24}.`}
               >
                 <defs>
-                  {/* Warm golden central spotlight glow */}
-                  <radialGradient id="bumsaHubGlow" cx="50%" cy="50%" r="50%">
-                    <stop offset="0%" stopColor="#FFF0C2" stopOpacity="0.88" />
-                    <stop offset="16%" stopColor="#E3BA6A" stopOpacity="0.52" />
-                    <stop offset="40%" stopColor="#A67C32" stopOpacity="0.18" />
-                    <stop offset="72%" stopColor="#3B2B10" stopOpacity="0.06" />
-                    <stop offset="100%" stopColor="#080705" stopOpacity="0" />
+                  {/* Circular clip for the complete unchanged BUMSA logo */}
+                  <clipPath id="bumsaLogoCircleClip">
+                    <circle cx={CX} cy={CY} r="118" />
+                  </clipPath>
+
+                  {/* Ambient BUMSA gold aura behind the logo bezel */}
+                  <radialGradient id="bumsaLogoAura" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#EFBC34" stopOpacity="0.45" />
+                    <stop offset="56%" stopColor="#095386" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#03172B" stopOpacity="0" />
                   </radialGradient>
 
-                  {/* Polished champagne-gold metallic gradient for the hands */}
-                  <linearGradient id="bumsaGoldMetal" x1="0%" y1="100%" x2="0%" y2="0%">
-                    <stop offset="0%" stopColor="#8E6826" />
-                    <stop offset="42%" stopColor="#DFB766" />
-                    <stop offset="78%" stopColor="#FBE6AC" />
-                    <stop offset="100%" stopColor="#C89A45" />
+                  {/* Metallic BUMSA logo gold gradient for clock hands */}
+                  <linearGradient id="bumsaGoldHand" x1="0%" y1="100%" x2="0%" y2="0%">
+                    <stop offset="0%" stopColor="#B88412" />
+                    <stop offset="48%" stopColor="#EFBC34" />
+                    <stop offset="85%" stopColor="#FFE17D" />
+                    <stop offset="100%" stopColor="#D6A01F" />
                   </linearGradient>
 
-                  {/* Deeper antique gold for hour hand spine */}
-                  <linearGradient id="bumsaHourMetal" x1="0%" y1="100%" x2="0%" y2="0%">
-                    <stop offset="0%" stopColor="#6D4E19" />
-                    <stop offset="50%" stopColor="#C89A45" />
-                    <stop offset="100%" stopColor="#F2D28B" />
+                  <linearGradient id="bumsaNavyGoldHour" x1="0%" y1="100%" x2="0%" y2="0%">
+                    <stop offset="0%" stopColor="#043057" />
+                    <stop offset="55%" stopColor="#095386" />
+                    <stop offset="100%" stopColor="#09355B" />
                   </linearGradient>
 
-                  <filter id="bumsaSoftGlow" x="-40%" y="-40%" width="180%" height="180%">
-                    <feGaussianBlur stdDeviation="2.6" result="blur" />
+                  <filter id="bumsaGoldGlow" x="-40%" y="-40%" width="180%" height="180%">
+                    <feGaussianBlur stdDeviation="2.4" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
                     </feMerge>
                   </filter>
 
-                  <filter id="bumsaHandShadow" x="-30%" y="-30%" width="160%" height="160%">
-                    <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#000000" floodOpacity="0.8" />
-                    <feGaussianBlur stdDeviation="0.9" result="glow" />
-                    <feMerge>
-                      <feMergeNode in="glow" />
-                      <feMergeNode in="SourceGraphic" />
-                    </feMerge>
+                  <filter id="bumsaStickShadow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow
+                      dx="0"
+                      dy="2"
+                      stdDeviation="2.4"
+                      floodColor="#021120"
+                      floodOpacity="0.72"
+                    />
                   </filter>
                 </defs>
 
-                {/* Central radiant spotlight aura */}
-                <circle cx={CX} cy={CY} r="215" fill="url(#bumsaHubGlow)" />
+                {/* Soft gold halo ringing the entire BUMSA logo */}
+                <circle cx={CX} cy={CY} r="186" fill="url(#bumsaLogoAura)" />
 
-                {/* Outer bezel rings */}
+                {/* Outer bezel rings in BUMSA gold */}
                 <circle
                   cx={CX}
                   cy={CY}
                   r="204"
                   fill="none"
-                  stroke="#C8A464"
-                  strokeOpacity="0.22"
-                  strokeWidth="1"
+                  stroke="#EFBC34"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
                 />
                 <circle
                   cx={CX}
                   cy={CY}
                   r="198"
                   fill="none"
-                  stroke="#C8A464"
-                  strokeOpacity="0.4"
-                  strokeWidth="0.9"
+                  stroke="#EFBC34"
+                  strokeOpacity="0.62"
+                  strokeWidth="1.1"
                 />
                 <circle
                   cx={CX}
                   cy={CY}
-                  r="166"
+                  r="168"
                   fill="none"
-                  stroke="#C8A464"
-                  strokeOpacity="0.22"
-                  strokeWidth="0.8"
+                  stroke="#FBF5ED"
+                  strokeOpacity="0.24"
+                  strokeWidth="0.9"
                   strokeDasharray="3 5"
                 />
 
-                {/* Islamic geometric astrolabe web inside dial */}
-                <g opacity="0.22">
-                  {latticePaths.map((d, idx) => (
-                    <path
-                      key={idx}
-                      d={d}
-                      fill="none"
-                      stroke="#D8B36C"
-                      strokeWidth={idx < 16 ? '0.6' : '0.8'}
-                    />
-                  ))}
-                  <circle cx={CX} cy={CY} r="138" fill="none" stroke="#D8B36C" strokeWidth="0.7" />
+                {/* Complete, unchanged BUMSA Logo inside the center circle */}
+                <g>
+                  {/* Cream base matching the logo background so the entire square logo fits cleanly uncropped */}
+                  <circle cx={CX} cy={CY} r="118" fill="#FBF5ED" />
+                  <image
+                    href={logoSrc}
+                    x={CX - 102}
+                    y={CY - 102}
+                    width="204"
+                    height="204"
+                    preserveAspectRatio="xMidYMid meet"
+                    clipPath="url(#bumsaLogoCircleClip)"
+                  />
+                  {/* Subtle inner navy + outer gold medallion frame */}
+                  <circle
+                    cx={CX}
+                    cy={CY}
+                    r="118"
+                    fill="none"
+                    stroke="#04467A"
+                    strokeWidth="2.6"
+                  />
+                  <circle
+                    cx={CX}
+                    cy={CY}
+                    r="122"
+                    fill="none"
+                    stroke="#EFBC34"
+                    strokeWidth="2.8"
+                  />
+                  <circle
+                    cx={CX}
+                    cy={CY}
+                    r="126.5"
+                    fill="none"
+                    stroke="#EFBC34"
+                    strokeOpacity="0.35"
+                    strokeWidth="1"
+                  />
                 </g>
 
-                {/* 60-minute precision chapter ticks */}
+                {/* 60-minute precision ticks */}
                 <g>
                   {Array.from({length: 60}, (_, i) => {
                     const angle = i * 6;
@@ -407,21 +403,21 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                         y1={inner.y}
                         x2={outer.x}
                         y2={outer.y}
-                        stroke={isHour ? '#E8C988' : '#C8A464'}
-                        strokeOpacity={isHour ? '0.78' : '0.36'}
-                        strokeWidth={isHour ? '1.8' : '0.9'}
+                        stroke={isHour ? '#EFBC34' : '#FBF5ED'}
+                        strokeOpacity={isHour ? '0.92' : '0.42'}
+                        strokeWidth={isHour ? '2' : '1'}
                         strokeLinecap="round"
                       />
                     );
                   })}
                 </g>
 
-                {/* Crisp Antique-Gold Hour Numerals (1–12) */}
+                {/* Crisp Ivory/Gold Hour Numerals (1–12) */}
                 <g>
                   {Array.from({length: 12}, (_, i) => {
                     const num = i === 0 ? 12 : i;
                     const angle = i * 30;
-                    const pos = polarToCartesian(CX, CY, 151, angle);
+                    const pos = polarToCartesian(CX, CY, 150, angle);
                     return (
                       <text
                         key={num}
@@ -430,9 +426,8 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                         textAnchor="middle"
                         fontFamily="'Fraunces', Georgia, serif"
                         fontWeight="600"
-                        fontSize="24"
-                        fill="#ECD49E"
-                        opacity="0.92"
+                        fontSize="23"
+                        fill="#FBF5ED"
                       >
                         {num}
                       </text>
@@ -440,20 +435,21 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                   })}
                 </g>
 
-                {/* Active/Focused Prayer Radial Indicator Beam */}
+                {/* Active/Focused Prayer Subtle Outer Beam */}
                 {(() => {
                   const focusAngle = ((focusEntry.minutesFromMidnight % 720) / 720) * 360;
-                  const beamEnd = polarToCartesian(CX, CY, 166, focusAngle);
+                  const beamStart = polarToCartesian(CX, CY, 126, focusAngle);
+                  const beamEnd = polarToCartesian(CX, CY, 168, focusAngle);
                   return (
                     <line
-                      x1={CX}
-                      y1={CY}
+                      x1={beamStart.x}
+                      y1={beamStart.y}
                       x2={beamEnd.x}
                       y2={beamEnd.y}
-                      stroke="#F6D58E"
-                      strokeOpacity="0.32"
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
+                      stroke="#EFBC34"
+                      strokeOpacity="0.6"
+                      strokeWidth="2"
+                      strokeDasharray="4 3"
                     />
                   );
                 })()}
@@ -472,30 +468,29 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                         <g transform={`translate(${pm.dotPos.x}, ${pm.dotPos.y}) rotate(${pm.angle})`}>
                           {isHighlighted && (
                             <circle
-                              r="9"
-                              fill="#F5C96B"
-                              fillOpacity="0.22"
-                              filter="url(#bumsaSoftGlow)"
+                              r="9.5"
+                              fill="#EFBC34"
+                              fillOpacity="0.32"
+                              filter="url(#bumsaGoldGlow)"
                             />
                           )}
                           <polygon
-                            points="0,-5.5 4.2,0 0,5.5 -4.2,0"
-                            fill={isHighlighted ? '#FBE3A6' : '#C8A464'}
-                            stroke="#0A0907"
-                            strokeWidth="1"
-                            opacity={isHighlighted ? 1 : 0.72}
+                            points="0,-5.8 4.4,0 0,5.8 -4.4,0"
+                            fill={isHighlighted ? '#FFE17D' : '#EFBC34'}
+                            stroke="#042341"
+                            strokeWidth="1.2"
+                            opacity={isHighlighted ? 1 : 0.85}
                           />
                         </g>
-                        {/* Outer quiet prayer name caption */}
                         <text
                           x={pm.labelPos.x}
                           y={pm.labelPos.y + 3}
                           textAnchor="middle"
                           fontFamily="'Plus Jakarta Sans', sans-serif"
-                          fontSize={isHighlighted ? '10.5' : '9.2'}
+                          fontSize={isHighlighted ? '10.6' : '9.4'}
                           fontWeight={isHighlighted ? '700' : '500'}
-                          fill={isHighlighted ? '#FDE4A6' : '#BFA87B'}
-                          opacity={isHighlighted ? 1 : 0.68}
+                          fill={isHighlighted ? '#FFE17D' : '#DCE7F2'}
+                          opacity={isHighlighted ? 1 : 0.8}
                         >
                           {PRAYER_SHORT[pm.name]}
                         </text>
@@ -504,127 +499,172 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                   })}
                 </g>
 
-                {/* HOUR HAND — Sculptural Gold Skeleton Hand spelled B·U·M·S·A */}
+                {/* HOUR HAND — BUMSA Royal Navy & Gold stick spelled B·U·M·S·A */}
                 <g
                   transform={`translate(${CX}, ${CY}) rotate(${hourAngle})`}
-                  filter="url(#bumsaHandShadow)"
+                  filter="url(#bumsaStickShadow)"
                 >
-                  {/* Counterweight tail with small crescent motif */}
-                  <line x1="0" y1="0" x2="0" y2="26" stroke="#C89A45" strokeWidth="2.4" strokeLinecap="round" />
-                  <circle cx="0" cy="24" r="4.5" fill="none" stroke="#E8C988" strokeWidth="1.6" />
-                  {/* Double-rail openwork frame enclosing BUMSA letters */}
-                  <path
-                    d="M -6.8 -20 L -8.6 -108 L 0 -122 L 8.6 -108 L 6.8 -20 Z"
-                    fill="#110E09"
-                    fillOpacity="0.62"
-                    stroke="url(#bumsaHourMetal)"
-                    strokeWidth="1.8"
+                  <line
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="24"
+                    stroke="#04467A"
+                    strokeWidth="3.2"
+                    strokeLinecap="round"
                   />
-                  {/* Pointer tip spear */}
-                  <polygon points="0,-130 -4.8,-112 4.8,-112" fill="url(#bumsaGoldMetal)" />
-                  {/* Sculptural BUMSA lettering inside the hour stick */}
-                  {renderBumsaHandLetters(hourAngle, [34, 51, 68, 85, 102], 12.2, '#FBE5AD', 700)}
-                </g>
-
-                {/* MINUTE HAND — Longer Slender Gold Hand spelled B·U·M·S·A */}
-                <g
-                  transform={`translate(${CX}, ${CY}) rotate(${minuteAngle})`}
-                  filter="url(#bumsaHandShadow)"
-                >
-                  {/* Counterweight tail */}
-                  <line x1="0" y1="0" x2="0" y2="34" stroke="#E0BB6C" strokeWidth="1.8" strokeLinecap="round" />
-                  <polygon points="0,38 -3.2,30 3.2,30" fill="#E8C988" />
-                  {/* Openwork gilded rail framing the taller BUMSA letters */}
+                  <circle cx="0" cy="23" r="4.5" fill="#EFBC34" stroke="#042341" strokeWidth="1.4" />
                   <path
-                    d="M -5.8 -22 L -7.4 -148 L 0 -174 L 7.4 -148 L 5.8 -22 Z"
-                    fill="#0D0B07"
-                    fillOpacity="0.58"
-                    stroke="url(#bumsaGoldMetal)"
-                    strokeWidth="1.5"
+                    d="M -7.5 -18 L -9.2 -110 L 0 -124 L 9.2 -110 L 7.5 -18 Z"
+                    fill="url(#bumsaNavyGoldHour)"
+                    fillOpacity="0.9"
+                    stroke="#EFBC34"
+                    strokeWidth="1.9"
                   />
-                  {/* Slender glowing finial tip pointing cleanly to the exact minute */}
-                  <line x1="0" y1="-156" x2="0" y2="-181" stroke="#FFF0C4" strokeWidth="2.1" strokeLinecap="round" />
-                  <polygon points="0,-185 -3.6,-168 3.6,-168" fill="#FFF0C4" />
-                  {/* Sculptural BUMSA lettering along the minute hand */}
+                  <polygon
+                    points="0,-132 -5.2,-112 5.2,-112"
+                    fill="url(#bumsaGoldHand)"
+                    stroke="#042341"
+                    strokeWidth="0.9"
+                  />
                   {renderBumsaHandLetters(
-                    minuteAngle,
-                    [44, 68, 92, 116, 140],
-                    11.5,
-                    '#FFF0C6',
-                    700,
-                    'url(#bumsaSoftGlow)'
+                    hourAngle,
+                    [34, 52, 70, 88, 105],
+                    12,
+                    '#FFE692',
+                    '#031B33',
+                    700
                   )}
                 </g>
 
-                {/* SECOND HAND — Ultra-fine glowing gold sweeping stick with tiny BUMSA monogram */}
-                <g transform={`translate(${CX}, ${CY}) rotate(${secondAngle})`}>
-                  <line x1="0" y1="42" x2="0" y2="-190" stroke="#F7D98B" strokeWidth="1.25" strokeLinecap="round" />
-                  <circle cx="0" cy="-164" r="3.4" fill="#FFF1C7" filter="url(#bumsaSoftGlow)" />
-                  <circle cx="0" cy="36" r="4" fill="#0B0906" stroke="#F2D28B" strokeWidth="1.2" />
+                {/* MINUTE HAND — Longer Slender Gold & Navy stick spelled B·U·M·S·A */}
+                <g
+                  transform={`translate(${CX}, ${CY}) rotate(${minuteAngle})`}
+                  filter="url(#bumsaStickShadow)"
+                >
+                  <line
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="32"
+                    stroke="#EFBC34"
+                    strokeWidth="2.1"
+                    strokeLinecap="round"
+                  />
+                  <polygon points="0,37 -3.4,28 3.4,28" fill="#EFBC34" stroke="#042341" strokeWidth="0.8" />
+                  <path
+                    d="M -6.4 -20 L -8 -150 L 0 -174 L 8 -150 L 6.4 -20 Z"
+                    fill="#043057"
+                    fillOpacity="0.86"
+                    stroke="url(#bumsaGoldHand)"
+                    strokeWidth="1.8"
+                  />
+                  <line
+                    x1="0"
+                    y1="-156"
+                    x2="0"
+                    y2="-181"
+                    stroke="#FFE286"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <polygon
+                    points="0,-186 -3.8,-168 3.8,-168"
+                    fill="#FFE286"
+                    stroke="#042341"
+                    strokeWidth="0.8"
+                  />
+                  {renderBumsaHandLetters(
+                    minuteAngle,
+                    [42, 67, 92, 117, 142],
+                    11.5,
+                    '#FBF5ED',
+                    '#031B33',
+                    700
+                  )}
+                </g>
+
+                {/* SECOND HAND — Ultra-fine BUMSA Gold needle with tiny BUMSA monogram */}
+                <g
+                  transform={`translate(${CX}, ${CY}) rotate(${secondAngle})`}
+                  filter="url(#bumsaStickShadow)"
+                >
+                  <line
+                    x1="0"
+                    y1="40"
+                    x2="0"
+                    y2="-190"
+                    stroke="#EFBC34"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                  <circle
+                    cx="0"
+                    cy="-166"
+                    r="3.6"
+                    fill="#FFE38A"
+                    stroke="#042341"
+                    strokeWidth="0.8"
+                    filter="url(#bumsaGoldGlow)"
+                  />
+                  <circle cx="0" cy="34" r="4" fill="#04467A" stroke="#EFBC34" strokeWidth="1.4" />
                   <text
                     x="0"
                     y="-108"
                     transform={`rotate(${((secondAngle % 360) + 360) % 360 > 180 ? 90 : -90} 0 -108)`}
                     textAnchor="middle"
                     fontFamily="'Plus Jakarta Sans', sans-serif"
-                    fontSize="5.8"
-                    fontWeight="700"
-                    fill="#FDE8B0"
-                    opacity="0.92"
-                    style={{letterSpacing: '0.16em'}}
+                    fontSize="6"
+                    fontWeight="800"
+                    fill="#FFE38A"
+                    stroke="#042341"
+                    strokeWidth="1.6"
+                    paintOrder="stroke"
+                    style={{letterSpacing: '0.14em'}}
                   >
                     BUMSA
                   </text>
                 </g>
 
-                {/* Radiant Center Horological Hub */}
+                {/* Minimal center pin so the white star inside the BUMSA logo stays completely unobstructed */}
                 <g>
-                  <circle cx={CX} cy={CY} r="18" fill="#17120A" stroke="#E8C988" strokeWidth="1.6" />
-                  <circle
-                    cx={CX}
-                    cy={CY}
-                    r="11.5"
-                    fill="url(#bumsaGoldMetal)"
-                    filter="url(#bumsaSoftGlow)"
-                  />
-                  {/* Subtle crescent & star emblem engraved in the golden cap */}
-                  <circle cx={CX} cy={CY} r="5.5" fill="#151008" />
-                  <circle cx={CX + 1.8} cy={CY - 0.8} r="4.4" fill="url(#bumsaGoldMetal)" />
+                  <circle cx={CX} cy={CY} r="7" fill="#04467A" stroke="#EFBC34" strokeWidth="2" />
+                  <circle cx={CX} cy={CY} r="2.5" fill="#FBF5ED" />
                 </g>
               </svg>
             </div>
 
-            {/* Digital Readout beneath dial (echoing the video's clean glowing clock bar) */}
+            {/* Digital Readout beneath dial */}
             <div className="mt-3 text-center space-y-1.5">
-              <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-[0.18em] text-[#F7DFAA] tabular-nums">
+              <p className="font-mono text-2xl sm:text-3xl font-semibold tracking-[0.18em] text-[#FBF5ED] tabular-nums">
                 {hhStr}:{mmStr}:{ssStr}
               </p>
-              <p className="text-[11px] tracking-[0.14em] text-[#BFA97E] tabular-nums">
+              <p className="text-[11px] tracking-[0.14em] text-[#C8D8E8] tabular-nums">
                 NEXT: {nextPrayerInfo.next.name.toUpperCase()} · {nextPrayerInfo.next.time24} EAT ·{' '}
-                <span className="text-[#F5D68E] font-semibold">{countdownStr}</span>
+                <span className="text-[#EFBC34] font-semibold">{countdownStr}</span>
               </p>
             </div>
           </div>
 
-          {/* Right Column: Interactive Prayer Schedule Rows */}
-          <div className="lg:col-span-5 flex flex-col justify-between bg-[#0F0D0A] border-t lg:border-t-0 lg:border-l border-amber-500/15 p-5 sm:p-7">
+          {/* Right Column: Interactive Prayer Schedule Rows — BUMSA Royal Navy */}
+          <div className="lg:col-span-5 flex flex-col justify-between bg-[#072B4C] border-t lg:border-t-0 lg:border-l border-[#EFBC34]/20 p-5 sm:p-7">
             <div className="space-y-4">
-              <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-amber-500/15">
+              <div className="flex items-baseline justify-between gap-2 pb-3 border-b border-[#EFBC34]/20">
                 <div>
-                  <p className="text-xs text-[#BFA97E]">Selected marker on dial</p>
-                  <p className="font-display text-xl font-semibold text-[#FDE5A8] mt-0.5">
+                  <p className="text-xs text-[#C2D4E6]">Selected marker on dial</p>
+                  <p className="font-display text-xl font-semibold text-[#FBF5ED] mt-0.5">
                     {focusEntry.name}{' '}
-                    <span className="text-sm font-normal text-[#C8B288]">
+                    <span className="text-sm font-normal text-[#C2D4E6]">
                       · {PRAYER_NOTES[focusEntry.name]}
                     </span>
                   </p>
                 </div>
-                <p className="font-mono text-xl font-semibold text-[#FDE5A8] tabular-nums">
+                <p className="font-mono text-xl font-semibold text-[#EFBC34] tabular-nums">
                   {focusEntry.time24}
                 </p>
               </div>
 
-              <div className="divide-y divide-amber-500/10">
+              <div className="divide-y divide-[#EFBC34]/12">
                 {prayers.map((prayer) => {
                   const isNext = prayer.name === nextPrayerInfo.next.name;
                   const isSelected = prayer.name === activeFocusPrayer;
@@ -635,20 +675,24 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                       onClick={() => setSelectedPrayer(prayer.name)}
                       className={`w-full min-h-[52px] flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg text-left transition-colors ${
                         isSelected
-                          ? 'bg-[#211A10] text-[#FFF1CC]'
-                          : 'hover:bg-[#17130C] text-[#DFC99E]'
+                          ? 'bg-[#095386] text-[#FBF5ED]'
+                          : 'hover:bg-[#093D6B] text-[#E6EEF6]'
                       }`}
                     >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold flex items-center gap-2">
                           <span>{prayer.name}</span>
                           {isNext && (
-                            <span className="text-[11px] font-medium text-[#EAB95D]">· Next</span>
+                            <span className="text-[11px] font-semibold text-[#EFBC34]">· Next</span>
                           )}
                         </p>
-                        <p className="text-xs text-[#A6926C]">{PRAYER_NOTES[prayer.name]}</p>
+                        <p className="text-xs text-[#B9CEE2]">{PRAYER_NOTES[prayer.name]}</p>
                       </div>
-                      <span className="font-mono text-base font-semibold tabular-nums shrink-0">
+                      <span
+                        className={`font-mono text-base font-semibold tabular-nums shrink-0 ${
+                          isSelected || isNext ? 'text-[#EFBC34]' : 'text-[#FBF5ED]'
+                        }`}
+                      >
                         {prayer.time24}
                       </span>
                     </button>
@@ -657,13 +701,13 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
               </div>
             </div>
 
-            <div className="pt-5 mt-5 border-t border-amber-500/15 flex items-center justify-between gap-3 text-xs text-[#B8A27A]">
+            <div className="pt-5 mt-5 border-t border-[#EFBC34]/20 flex items-center justify-between gap-3 text-xs text-[#B9CEE2]">
               <span>Tap any prayer row to highlight its position on the dial</span>
               {onLaunchQibla && (
                 <button
                   type="button"
                   onClick={onLaunchQibla}
-                  className="sm:hidden inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-semibold text-[#F0D18A] hover:underline whitespace-nowrap shrink-0"
+                  className="sm:hidden inline-flex items-center gap-1.5 min-h-[40px] px-2 text-xs font-semibold text-[#EFBC34] hover:underline whitespace-nowrap shrink-0"
                 >
                   <Compass className="w-3.5 h-3.5" />
                   Qibla
@@ -673,8 +717,8 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
           </div>
         </div>
       ) : (
-        /* Classic Clean List / Card Grid View */
-        <div className="p-5 sm:p-6 bg-[#0F0D0A]">
+        /* Classic Clean List / Card Grid View in BUMSA Logo Colors */
+        <div className="p-5 sm:p-6 bg-[#072B4C]">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
             {prayers.map((prayer) => {
               const isNext = prayer.name === nextPrayerInfo.next.name;
@@ -683,25 +727,26 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({onLaunchQibla
                   key={prayer.name}
                   className={`p-4 rounded-xl border transition-colors ${
                     isNext
-                      ? 'border-[#D9B160] bg-[#211A0F]'
-                      : 'border-amber-500/15 bg-[#15120D]'
+                      ? 'border-[#EFBC34] bg-[#095386]'
+                      : 'border-[#EFBC34]/20 bg-[#05233E]'
                   }`}
                 >
-                  <p className="text-xs font-medium text-[#C2AC81] flex items-center justify-between gap-1">
+                  <p className="text-xs font-medium text-[#C8D8E8] flex items-center justify-between gap-1">
                     <span>{prayer.name}</span>
-                    {isNext && <span className="text-[#F5CC70] font-semibold">Next</span>}
+                    {isNext && <span className="text-[#EFBC34] font-semibold">Next</span>}
                   </p>
-                  <p className="font-mono text-xl font-semibold text-[#FBE9BC] mt-1.5 tabular-nums">
+                  <p className="font-mono text-xl font-semibold text-[#FBF5ED] mt-1.5 tabular-nums">
                     {prayer.time24}
                   </p>
-                  <p className="text-[11px] text-[#9E8B67] mt-0.5">{PRAYER_NOTES[prayer.name]}</p>
+                  <p className="text-[11px] text-[#AFC5DA] mt-0.5">{PRAYER_NOTES[prayer.name]}</p>
                 </div>
               );
             })}
           </div>
-          <p className="text-xs text-[#C2AC81] mt-4 tabular-nums">
+          <p className="text-xs text-[#C8D8E8] mt-4 tabular-nums">
             Live EAT {hhStr}:{mmStr}:{ssStr} · Next: {nextPrayerInfo.next.name} at{' '}
-            {nextPrayerInfo.next.time24} ({countdownStr} remaining)
+            <span className="text-[#EFBC34] font-semibold">{nextPrayerInfo.next.time24}</span> (
+            {countdownStr} remaining)
           </p>
         </div>
       )}
