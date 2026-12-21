@@ -293,6 +293,7 @@ export interface AyahItem {
   numberInSurah: number;
   globalNumber: number;
   juz?: number;
+  page?: number;
   arabic: string;
   tajweed?: string;
   latin?: string;

@@ -185,7 +185,10 @@ export const BumsaPrayerClock: React.FC<BumsaPrayerClockProps> = ({
   };
 
   return (
-    <section className="rounded-2xl overflow-hidden border border-[#EFBC34]/35 bg-[#042341] text-[#FBF5ED] shadow-lg">
+    <section
+      id="bumsa-prayer-clock"
+      className="scroll-mt-20 rounded-2xl overflow-hidden border border-[#EFBC34]/35 bg-[#042341] text-[#FBF5ED] shadow-lg"
+    >
       {/* Header Row — BUMSA Royal Navy & Gold */}
       <div className="flex flex-wrap items-center justify-between gap-4 px-5 sm:px-7 py-5 border-b border-[#EFBC34]/20 bg-[#05294A]">
         <div>

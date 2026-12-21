@@ -602,7 +602,7 @@ function stripLeadingBismillah(text: string, surahNumber: number, ayahNumber: nu
 function hasCompleteEditions(ayahs: AyahItem[]): boolean {
   if (ayahs.length === 0) return false;
   const first = ayahs[0];
-  return Boolean(first.tajweed && first.latin && first.juz);
+  return Boolean(first.tajweed && first.latin && first.juz && first.page);
 }
 
 export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> {
@@ -657,12 +657,19 @@ export async function fetchSurahAyahs(surahNumber: number): Promise<AyahItem[]> 
         const englishEdition = payload.data[3];
         const ayahs: AyahItem[] = arabicEdition.ayahs.map(
           (
-            a: {numberInSurah: number; number: number; juz?: number; text: string},
+            a: {
+              numberInSurah: number;
+              number: number;
+              juz?: number;
+              page?: number;
+              text: string;
+            },
             idx: number
           ) => ({
             numberInSurah: a.numberInSurah,
             globalNumber: a.number,
             juz: a.juz,
+            page: a.page,
             arabic: stripLeadingBismillah(a.text, surahNumber, a.numberInSurah),
             tajweed: tajweedEdition.ayahs[idx]?.text ?? '',
             latin: latinEdition.ayahs[idx]?.text ?? '',
@@ -753,12 +760,19 @@ export async function downloadFullQuranScriptOffline(): Promise<{
       if (!surahNum || !Array.isArray(arSurah?.ayahs)) continue;
       const ayahs: AyahItem[] = arSurah.ayahs.map(
         (
-          a: {numberInSurah: number; number: number; juz?: number; text: string},
+          a: {
+            numberInSurah: number;
+            number: number;
+            juz?: number;
+            page?: number;
+            text: string;
+          },
           idx: number
         ) => ({
           numberInSurah: a.numberInSurah,
           globalNumber: a.number,
           juz: a.juz,
+          page: a.page,
           arabic: stripLeadingBismillah(a.text, surahNum, a.numberInSurah),
           tajweed: tjSurah?.ayahs?.[idx]?.text ?? '',
           latin: laSurah?.ayahs?.[idx]?.text ?? '',
@@ -1097,3 +1111,98 @@ export async function countAllCachedAudioFiles(): Promise<number> {
     return 0;
   }
 }
+
+// Accurate Madani Mushaf starting page (1..604) for all 114 Surahs (offline fallback)
+export const SURAH_START_PAGE: Record<number, number> = {
+  1: 1, 2: 2, 3: 50, 4: 77, 5: 106, 6: 128, 7: 151, 8: 177, 9: 187, 10: 208,
+  11: 221, 12: 235, 13: 249, 14: 255, 15: 262, 16: 267, 17: 282, 18: 293, 19: 305, 20: 312,
+  21: 322, 22: 332, 23: 342, 24: 350, 25: 359, 26: 367, 27: 377, 28: 385, 29: 396, 30: 404,
+  31: 411, 32: 415, 33: 418, 34: 428, 35: 434, 36: 440, 37: 446, 38: 453, 39: 458, 40: 467,
+  41: 477, 42: 483, 43: 489, 44: 496, 45: 499, 46: 502, 47: 507, 48: 511, 49: 515, 50: 518,
+  51: 520, 52: 523, 53: 526, 54: 528, 55: 531, 56: 534, 57: 537, 58: 542, 59: 545, 60: 549,
+  61: 551, 62: 553, 63: 554, 64: 556, 65: 558, 66: 560, 67: 562, 68: 564, 69: 566, 70: 568,
+  71: 570, 72: 572, 73: 574, 74: 575, 75: 577, 76: 578, 77: 580, 78: 582, 79: 583, 80: 585,
+  81: 586, 82: 587, 83: 587, 84: 589, 85: 590, 86: 591, 87: 591, 88: 592, 89: 593, 90: 594,
+  91: 595, 92: 595, 93: 596, 94: 596, 95: 597, 96: 597, 97: 598, 98: 598, 99: 599, 100: 599,
+  101: 600, 102: 600, 103: 601, 104: 601, 105: 601, 106: 602, 107: 602, 108: 602, 109: 603, 110: 603,
+  111: 603, 112: 604, 113: 604, 114: 604,
+};
+
+export function getSurahStartPage(surahNumber: number): number {
+  return SURAH_START_PAGE[surahNumber] ?? 1;
+}
+
+export interface QuranWordItem {
+  arabic: string;
+  translation: string;
+  transliteration?: string;
+}
+
+const wbwMemoryCache = new Map<number, Record<number, QuranWordItem[]>>();
+const WBW_CACHE_PREFIX = 'bumsa_quran_wbw_v1_';
+
+export async function fetchSurahWordByWord(
+  surahNumber: number
+): Promise<Record<number, QuranWordItem[]>> {
+  const memHit = wbwMemoryCache.get(surahNumber);
+  if (memHit) return memHit;
+
+  try {
+    const raw = localStorage.getItem(`${WBW_CACHE_PREFIX}${surahNumber}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Record<number, QuranWordItem[]>;
+      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
+        wbwMemoryCache.set(surahNumber, parsed);
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore storage read error
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.quran.com/api/v4/verses/by_chapter/${surahNumber}?words=true&word_fields=text_uthmani,transliteration&per_page=300`
+    );
+    if (!res.ok) return {};
+    const data = await res.json();
+    const verses = data?.verses;
+    if (!Array.isArray(verses)) return {};
+
+    const result: Record<number, QuranWordItem[]> = {};
+    for (const v of verses) {
+      const verseNum = Number(v?.verse_number);
+      if (!verseNum || !Array.isArray(v?.words)) continue;
+      const words: QuranWordItem[] = [];
+      for (const w of v.words) {
+        if (w?.char_type_name && w.char_type_name !== 'word') continue;
+        const arabic = String(w?.text_uthmani ?? w?.text ?? '').trim();
+        const translation = String(w?.translation?.text ?? '').trim();
+        const transliteration = String(w?.transliteration?.text ?? '').trim();
+        if (arabic) {
+          words.push({
+            arabic,
+            translation,
+            transliteration: transliteration || undefined,
+          });
+        }
+      }
+      if (words.length > 0) {
+        result[verseNum] = words;
+      }
+    }
+
+    if (Object.keys(result).length > 0) {
+      wbwMemoryCache.set(surahNumber, result);
+      try {
+        localStorage.setItem(`${WBW_CACHE_PREFIX}${surahNumber}`, JSON.stringify(result));
+      } catch {
+        // Ignore quota errors on large surahs
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+

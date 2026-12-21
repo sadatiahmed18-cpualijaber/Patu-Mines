@@ -255,6 +255,14 @@ export default function App() {
           bannerUrl={store.db.branding?.quranBannerDataUrl}
           onToggleSaveSurah={store.toggleSavedSurah}
           onMarkSurahRevised={store.markSurahRevised}
+          onNavigateSalahTimes={() => {
+            setActiveSection('overview');
+            window.setTimeout(() => {
+              document
+                .getElementById('bumsa-prayer-clock')
+                ?.scrollIntoView({behavior: 'smooth', block: 'start'});
+            }, 140);
+          }}
         />
       )}
       {activeSection === 'qibla' && <QiblaCompassView />}
