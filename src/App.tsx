@@ -378,6 +378,8 @@ export default function App() {
           onExportDonationsCsv={store.exportDonationsCsv}
           onImportJson={store.importDatabaseJson}
           onResetDemo={store.resetDemoDatabase}
+          onNavigateHome={() => setActiveSection('overview')}
+          onNavigateAccount={() => setActiveSection('account')}
         />
       )}
     </AppShell>

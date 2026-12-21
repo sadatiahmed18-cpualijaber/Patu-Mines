@@ -25,6 +25,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
   Upload,
@@ -185,6 +186,8 @@ interface AdminDashboardViewProps {
   onExportDonationsCsv: () => void;
   onImportJson: (raw: string) => {ok: boolean; error?: string};
   onResetDemo: () => void;
+  onNavigateHome?: () => void;
+  onNavigateAccount?: () => void;
 }
 
 type AdminTab =
@@ -245,6 +248,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onExportDonationsCsv,
   onImportJson,
   onResetDemo,
+  onNavigateHome,
+  onNavigateAccount,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [adminEmailInput, setAdminEmailInput] = useState('');
@@ -466,8 +471,64 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
   const [brandingFeedback, setBrandingFeedback] = useState('');
 
-  // Direct Single-Step Admin Gate: Admin Email + 5-Digit Passcode ONLY (separated from Student Login)
+  // Direct Single-Step Admin Gate: restrict access strictly to recognized Admin accounts
   if (!isAdminAuthenticated || !adminSession) {
+    const normalizedUserEmail = currentUser?.email?.trim().toLowerCase() ?? '';
+    const isRecognizedAdminAccount = Boolean(
+      currentUser &&
+        (currentUser.isPrimaryAdmin ||
+          currentUser.role === 'admin' ||
+          (normalizedUserEmail &&
+            normalizedUserEmail === db.primaryAdminEmail.trim().toLowerCase()) ||
+          db.delegatedAdmins.some(
+            (d) => d.email.trim().toLowerCase() === normalizedUserEmail
+          ))
+    );
+
+    if (!isRecognizedAdminAccount) {
+      return (
+        <div className="max-w-md mx-auto bg-white dark:bg-[#121916] border border-red-200 dark:border-red-900/50 rounded-2xl p-8 text-center space-y-5">
+          <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
+              Not Authorized
+            </h1>
+            <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+              {currentUser
+                ? 'You are not authorized to access the Admin Dashboard. This section is restricted to authorized BUMSA administrators only.'
+                : 'You are not authorized to view this section. Please sign in with an authorized administrator account to continue.'}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
+            {!currentUser && onNavigateAccount && (
+              <button
+                type="button"
+                onClick={onNavigateAccount}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
+              >
+                Sign In to Account
+              </button>
+            )}
+            {onNavigateHome && (
+              <button
+                type="button"
+                onClick={onNavigateHome}
+                className={`w-full sm:w-auto px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                  !currentUser && onNavigateAccount
+                    ? 'border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800'
+                    : 'bg-[#14532D] hover:bg-[#0F4022] text-white'
+                }`}
+              >
+                Back to Campus Hub
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="max-w-lg mx-auto bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 space-y-6">
         <div className="space-y-2">
@@ -482,13 +543,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             admin services, publish updates, and upload events, photos, videos, and announcements.
           </p>
         </div>
-
-        {currentUser && (
-          <p className="p-3 rounded-lg bg-[#FAF8F4] border border-stone-200 text-stone-700 dark:bg-zinc-900 dark:border-zinc-800 dark:text-zinc-300 text-xs leading-relaxed">
-            Student portal session (<span className="font-semibold">{currentUser.email}</span>) is
-            separate. Signing in or locking Admin here will not sign out your student account.
-          </p>
-        )}
 
         <form
           onSubmit={(e) => {
@@ -545,11 +599,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           >
             Sign In to Admin Dashboard
           </button>
-          <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
-            Confidential Admin Access: Your Admin email and 5-digit passcode are changeable anytime
-            by the Primary Admin inside the unlocked Overview tab, and delegated students use their
-            issued Admin email and 5-digit code.
-          </p>
         </form>
       </div>
     );
