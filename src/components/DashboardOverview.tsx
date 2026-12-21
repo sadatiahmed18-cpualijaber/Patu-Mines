@@ -4,7 +4,6 @@ import {
   BookMarked,
   BookOpen,
   Calendar,
-  Compass,
   ExternalLink,
   HandCoins,
   MapPin,
@@ -18,16 +17,15 @@ import {BumsaDatabaseState} from '../store/useBumsaStore';
 import {NavSection, WhatsappGroup} from '../types/bumsa';
 import {
   calculatePrayerTimes,
-  calculateQiblaInfo,
   getHijriDateParts,
   getNextPrayer,
-  NAGONGERA_COORDS,
 } from '../utils/islamicMath';
 import {getFeedPhotos} from '../utils/mediaHelpers';
 import {
   resolveAnnouncementLeaders,
   resolveLiveFeedLeaders,
 } from '../utils/leadershipHelpers';
+import {BumsaPrayerClock} from './BumsaPrayerClock';
 import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
 
@@ -53,10 +51,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const prayers = calculatePrayerTimes(now);
   const nextPrayer = getNextPrayer(prayers, now);
   const hijriToday = getHijriDateParts(now);
-  const qiblaNagongera = calculateQiblaInfo(
-    NAGONGERA_COORDS.latitude,
-    NAGONGERA_COORDS.longitude
-  );
 
   const activeMembersCount = db.members.filter((m) => m.status === 'Active').length;
   const totalDonationsUgx = db.donations.reduce((sum, d) => sum + d.amountUgx, 0);
@@ -185,51 +179,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       </section>
 
-      {/* Nagongera Daily Prayer Schedule Strip */}
-      <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-stone-200 dark:border-zinc-800">
-          <div>
-            <h2 className="font-display text-lg font-semibold text-stone-900 dark:text-white">
-              Nagongera Campus Prayer Times
-            </h2>
-            <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-              Calculated for {NAGONGERA_COORDS.label} · Qibla {qiblaNagongera.bearingDegrees}°{' '}
-              {qiblaNagongera.cardinal}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('qibla')}
-            className="text-xs font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <Compass className="w-3.5 h-3.5" />
-            Launch Qibla Compass
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pt-5">
-          {prayers.map((prayer) => {
-            const isNext = prayer.name === nextPrayer.next.name;
-            return (
-              <div
-                key={prayer.name}
-                className={`p-3.5 rounded-xl border transition-colors ${
-                  isNext
-                    ? 'border-[#14532D] bg-emerald-50/60 dark:border-emerald-600 dark:bg-emerald-950/40'
-                    : 'border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/50'
-                }`}
-              >
-                <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
-                  {prayer.name}
-                </p>
-                <p className="font-mono-tabular text-xl font-semibold text-stone-900 dark:text-white mt-1">
-                  {prayer.time24}
-                </p>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      {/* Nagongera Daily Prayer Clock & Schedule */}
+      <BumsaPrayerClock onLaunchQibla={() => onNavigate('qibla')} />
 
       {/* Live Campus Feed & Official BUMSA WhatsApp Groups */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
