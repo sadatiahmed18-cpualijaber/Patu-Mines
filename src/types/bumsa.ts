@@ -180,6 +180,7 @@ export interface WhatsappGroup {
   description: string;
   inviteUrl: string;
   adminPhone: string;
+  linkUpdatedAt?: string;
 }
 
 export interface AdminNotification {

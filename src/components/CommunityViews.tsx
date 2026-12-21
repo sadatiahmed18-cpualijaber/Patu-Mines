@@ -26,6 +26,7 @@ import {
   WhatsappGroup,
 } from '../types/bumsa';
 import {getFeedPhotos, getYouTubeEmbedUrl} from '../utils/mediaHelpers';
+import {getSafeWhatsappInviteUrl} from '../utils/whatsappHelpers';
 import {
   resolveAnnouncementLeaders,
   resolveLiveFeedLeaders,
@@ -79,15 +80,6 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
     } catch {
       // Ignore clipboard denial
     }
-  };
-
-  const buildWhatsappHref = (grp: WhatsappGroup): string => {
-    if (grp.inviteUrl && grp.inviteUrl.trim()) {
-      return grp.inviteUrl.trim();
-    }
-    const digits = grp.adminPhone.replace(/\D/g, '') || '256754334215';
-    const message = `Assalamu Alaikum! Please add me to the "${grp.name}" WhatsApp group for BUMSA Nagongera Campus.`;
-    return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
   };
 
   return (
@@ -306,27 +298,23 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
               Official BUMSA Nagongera WhatsApp Groups
             </h2>
             <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-              Join the official BUMSA Nagongera Group for campus activities or the BUMSA GENERAL
-              Group uniting all Busitema University campuses.
+              Tap a group link below to join directly on WhatsApp.
             </p>
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {whatsappGroups.map((grp) => {
-            const hasDirectInvite = Boolean(grp.inviteUrl && grp.inviteUrl.trim());
+            const safeInviteUrl = getSafeWhatsappInviteUrl(grp.inviteUrl);
             return (
               <article
                 key={grp.id}
                 className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 flex flex-col justify-between gap-4"
               >
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="text-xs">
                     <span className="font-semibold text-[#14532D] dark:text-emerald-400">
                       {grp.audience}
-                    </span>
-                    <span className="font-mono-tabular text-stone-500 dark:text-zinc-400">
-                      +{grp.adminPhone}
                     </span>
                   </div>
                   <h3 className="font-display text-base font-semibold text-stone-950 dark:text-white">
@@ -337,16 +325,22 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                   </p>
                 </div>
 
-                <a
-                  href={buildWhatsappHref(grp)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2 px-3.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  {hasDirectInvite ? 'Join WhatsApp Group' : 'Request Invite on WhatsApp'}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
+                {safeInviteUrl ? (
+                  <a
+                    href={safeInviteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-3.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Tap to Join on WhatsApp
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                ) : (
+                  <div className="w-full py-2.5 px-3.5 rounded-lg border border-stone-200 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-900/60 text-stone-500 dark:text-zinc-400 text-xs font-medium text-center">
+                    Invite link being updated — check back soon.
+                  </div>
+                )}
               </article>
             );
           })}

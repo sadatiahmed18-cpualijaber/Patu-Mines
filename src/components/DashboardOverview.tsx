@@ -14,13 +14,14 @@ import {
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE, HERO_MOSQUE_IMAGE} from '../data/seedData';
 import {BumsaDatabaseState} from '../store/useBumsaStore';
-import {NavSection, WhatsappGroup} from '../types/bumsa';
+import {NavSection} from '../types/bumsa';
 import {
   calculatePrayerTimes,
   getHijriDateParts,
   getNextPrayer,
 } from '../utils/islamicMath';
 import {getFeedPhotos} from '../utils/mediaHelpers';
+import {getSafeWhatsappInviteUrl} from '../utils/whatsappHelpers';
 import {
   resolveAnnouncementLeaders,
   resolveLiveFeedLeaders,
@@ -63,14 +64,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const mosquePhoto = db.branding?.mosquePhotoDataUrl || HERO_MOSQUE_IMAGE;
   const logoSrc = db.branding?.logoDataUrl || BUMSA_LOGO_IMAGE;
-
-  const buildWhatsappHref = (grp: WhatsappGroup): string => {
-    if (grp.inviteUrl && grp.inviteUrl.trim()) {
-      return grp.inviteUrl.trim();
-    }
-    const digits = grp.adminPhone.replace(/\D/g, '') || '256754334215';
-    return `https://wa.me/${digits}?text=${encodeURIComponent(`Assalamu Alaikum! Please add me to the "${grp.name}" WhatsApp group for BUMSA Nagongera.`)}`;
-  };
 
   return (
     <div className="space-y-10">
@@ -276,30 +269,39 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </button>
           </div>
           <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-            {db.whatsappGroups.slice(0, 4).map((grp) => (
-              <div
-                key={grp.id}
-                className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-xs font-semibold text-stone-900 dark:text-white truncate">
-                    {grp.name}
-                  </p>
-                  <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
-                    {grp.audience}
-                  </p>
-                </div>
-                <a
-                  href={buildWhatsappHref(grp)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="px-2.5 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold text-[#14532D] dark:text-emerald-400 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+            {db.whatsappGroups.slice(0, 4).map((grp) => {
+              const safeInviteUrl = getSafeWhatsappInviteUrl(grp.inviteUrl);
+              return (
+                <div
+                  key={grp.id}
+                  className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3"
                 >
-                  {grp.inviteUrl ? 'Join' : 'Request'}
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            ))}
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-stone-900 dark:text-white truncate">
+                      {grp.name}
+                    </p>
+                    <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+                      {safeInviteUrl ? grp.audience : 'Link being updated'}
+                    </p>
+                  </div>
+                  {safeInviteUrl ? (
+                    <a
+                      href={safeInviteUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-xs font-semibold text-white inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                    >
+                      Join Group
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  ) : (
+                    <span className="text-[11px] font-medium text-stone-400 dark:text-zinc-500 whitespace-nowrap shrink-0">
+                      Link updating
+                    </span>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       </section>

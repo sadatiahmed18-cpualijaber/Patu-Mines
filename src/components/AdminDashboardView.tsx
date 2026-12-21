@@ -9,11 +9,13 @@ import {
   Copy,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FileText,
   Image as ImageIcon,
   KeyRound,
+  Link2,
   Lock,
   Mail,
   MessageCircle,
@@ -58,6 +60,11 @@ import {
 } from '../types/bumsa';
 import {readAndResizeImageFile} from '../utils/imageResize';
 import {getFeedPhotos} from '../utils/mediaHelpers';
+import {
+  formatLinkUpdatedDate,
+  getSafeWhatsappInviteUrl,
+  validateWhatsappInviteUrl,
+} from '../utils/whatsappHelpers';
 import {
   getCurrentTermLeaders,
   resolveAnnouncementLeaders,
@@ -380,12 +387,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // WhatsApp Group edit & create state
   const [waDrafts, setWaDrafts] = useState<
-    Record<string, {inviteUrl: string; adminPhone: string; saved?: boolean}>
+    Record<
+      string,
+      {inviteUrl: string; saved?: boolean; cleared?: boolean; error?: string; warning?: string}
+    >
   >({});
   const [waNewName, setWaNewName] = useState('');
   const [waNewAudience, setWaNewAudience] = useState<WhatsappGroupAudience>('All Members');
-  const [waNewPhone, setWaNewPhone] = useState('256754334215');
   const [waNewUrl, setWaNewUrl] = useState('');
+  const [waNewError, setWaNewError] = useState('');
   const [waNewDesc, setWaNewDesc] = useState('');
 
   // Create Announcement state
@@ -2092,25 +2102,38 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   BUMSA WhatsApp Group Links
                 </h2>
                 <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-                  Paste your official WhatsApp group invite URLs (`https://chat.whatsapp.com/...`)
-                  or maintain coordinator contact phones for direct invite requests.
+                  Paste each group&apos;s invite link so members just tap and join. When a link
+                  expires, click Mark Expired to hide it or paste the new link and save.
                 </p>
               </div>
 
               <div className="divide-y divide-stone-200 dark:divide-zinc-800">
                 {db.whatsappGroups.map((grp) => {
-                  const draft = waDrafts[grp.id] ?? {
-                    inviteUrl: grp.inviteUrl,
-                    adminPhone: grp.adminPhone,
-                  };
+                  const savedSafeUrl = getSafeWhatsappInviteUrl(grp.inviteUrl);
+                  const draft = waDrafts[grp.id] ?? {inviteUrl: grp.inviteUrl};
+                  const updatedLabel = formatLinkUpdatedDate(grp.linkUpdatedAt);
                   return (
                     <div key={grp.id} className="py-4 first:pt-0 space-y-2.5">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-sm font-semibold text-stone-900 dark:text-white">
-                            {grp.name}
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-stone-900 dark:text-white">
+                              {grp.name}
+                            </p>
+                            <span
+                              className={`text-[11px] font-semibold ${
+                                savedSafeUrl
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : 'text-amber-700 dark:text-amber-400'
+                              }`}
+                            >
+                              {savedSafeUrl ? 'Active link' : 'No link / Expired'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-stone-500 dark:text-zinc-400">
+                            {grp.audience}
+                            {updatedLabel ? ` · Updated ${updatedLabel}` : ''}
                           </p>
-                          <p className="text-xs text-stone-500">{grp.audience}</p>
                         </div>
                         <button
                           type="button"
@@ -2121,47 +2144,121 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                        <input
-                          type="url"
-                          value={draft.inviteUrl}
-                          onChange={(e) =>
-                            setWaDrafts((prev) => ({
-                              ...prev,
-                              [grp.id]: {...draft, inviteUrl: e.target.value, saved: false},
-                            }))
-                          }
-                          placeholder="https://chat.whatsapp.com/..."
-                          className="sm:col-span-6 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
-                        />
-                        <input
-                          type="text"
-                          value={draft.adminPhone}
-                          onChange={(e) =>
-                            setWaDrafts((prev) => ({
-                              ...prev,
-                              [grp.id]: {...draft, adminPhone: e.target.value, saved: false},
-                            }))
-                          }
-                          placeholder="2567XXXXXXXX"
-                          className="sm:col-span-4 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-mono-tabular"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onUpdateWhatsappGroup(grp.id, {
-                              inviteUrl: draft.inviteUrl.trim(),
-                              adminPhone: draft.adminPhone.trim(),
-                            });
-                            setWaDrafts((prev) => ({
-                              ...prev,
-                              [grp.id]: {...draft, saved: true},
-                            }));
-                          }}
-                          className="sm:col-span-2 px-3 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold"
-                        >
-                          {draft.saved ? 'Saved' : 'Save'}
-                        </button>
+
+                      <div className="space-y-2">
+                        <div className="relative">
+                          <Link2 className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="url"
+                            value={draft.inviteUrl}
+                            onChange={(e) =>
+                              setWaDrafts((prev) => ({
+                                ...prev,
+                                [grp.id]: {
+                                  inviteUrl: e.target.value,
+                                  saved: false,
+                                  cleared: false,
+                                  error: undefined,
+                                  warning: undefined,
+                                },
+                              }))
+                            }
+                            placeholder="https://chat.whatsapp.com/..."
+                            className="w-full pl-8 pr-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
+                          />
+                        </div>
+
+                        {draft.error && (
+                          <p className="text-[11px] text-red-600 dark:text-red-400">
+                            {draft.error}
+                          </p>
+                        )}
+                        {!draft.error && draft.warning && (
+                          <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                            {draft.warning}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const check = validateWhatsappInviteUrl(draft.inviteUrl);
+                              if (!check.valid) {
+                                setWaDrafts((prev) => ({
+                                  ...prev,
+                                  [grp.id]: {
+                                    ...draft,
+                                    saved: false,
+                                    cleared: false,
+                                    error: check.error,
+                                    warning: undefined,
+                                  },
+                                }));
+                                return;
+                              }
+                              onUpdateWhatsappGroup(grp.id, {
+                                inviteUrl: check.normalized,
+                                linkUpdatedAt: new Date().toISOString(),
+                              });
+                              setWaDrafts((prev) => ({
+                                ...prev,
+                                [grp.id]: {
+                                  inviteUrl: check.normalized,
+                                  saved: Boolean(check.normalized),
+                                  cleared: !check.normalized,
+                                  error: undefined,
+                                  warning: check.warning,
+                                },
+                              }));
+                            }}
+                            className="px-3.5 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold transition-colors"
+                          >
+                            {draft.saved ? 'Link Saved' : 'Save Link'}
+                          </button>
+
+                          {savedSafeUrl && (
+                            <>
+                              <a
+                                href={savedSafeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-medium text-stone-700 dark:text-zinc-200 inline-flex items-center gap-1"
+                              >
+                                Test Link
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateWhatsappGroup(grp.id, {
+                                    inviteUrl: '',
+                                    linkUpdatedAt: new Date().toISOString(),
+                                  });
+                                  setWaDrafts((prev) => ({
+                                    ...prev,
+                                    [grp.id]: {
+                                      inviteUrl: '',
+                                      saved: false,
+                                      cleared: true,
+                                      error: undefined,
+                                      warning: undefined,
+                                    },
+                                  }));
+                                }}
+                                className="px-3 py-1.5 rounded-lg border border-amber-300 dark:border-amber-800/70 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-xs font-medium text-amber-800 dark:text-amber-300"
+                              >
+                                Mark Expired / Clear
+                              </button>
+                            </>
+                          )}
+
+                          {draft.cleared && !savedSafeUrl && (
+                            <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                              Expired link cleared. Paste the new link above when ready.
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );
@@ -2173,11 +2270,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!waNewName.trim()) return;
+                const check = validateWhatsappInviteUrl(waNewUrl);
+                if (!check.valid) {
+                  setWaNewError(check.error ?? 'Invalid invite link.');
+                  return;
+                }
+                setWaNewError('');
                 onAddWhatsappGroup({
                   name: waNewName.trim(),
                   audience: waNewAudience,
-                  adminPhone: waNewPhone.replace(/\D/g, '') || '256754334215',
-                  inviteUrl: waNewUrl.trim(),
+                  adminPhone: '256754334215',
+                  inviteUrl: check.normalized,
+                  linkUpdatedAt: check.normalized ? new Date().toISOString() : undefined,
                   description:
                     waNewDesc.trim() ||
                     'Official BUMSA Nagongera campus WhatsApp communication channel.',
@@ -2197,33 +2301,32 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 placeholder="Group Name (e.g. BUMSA Year 1 Freshers)"
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
               />
-              <div className="grid grid-cols-2 gap-3">
-                <select
-                  value={waNewAudience}
-                  onChange={(e) => setWaNewAudience(e.target.value as WhatsappGroupAudience)}
-                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
-                >
-                  <option value="All Members">All Members</option>
-                  <option value="Brothers">Brothers</option>
-                  <option value="Sisters">Sisters</option>
-                  <option value="Academics">Academics</option>
-                  <option value="Welfare">Welfare</option>
-                </select>
-                <input
-                  type="text"
-                  value={waNewPhone}
-                  onChange={(e) => setWaNewPhone(e.target.value)}
-                  placeholder="Admin phone (256...)"
-                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-mono-tabular"
-                />
-              </div>
-              <input
-                type="url"
-                value={waNewUrl}
-                onChange={(e) => setWaNewUrl(e.target.value)}
-                placeholder="Direct invite link (https://chat.whatsapp.com/...) optional"
+              <select
+                value={waNewAudience}
+                onChange={(e) => setWaNewAudience(e.target.value as WhatsappGroupAudience)}
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
-              />
+              >
+                <option value="All Members">All Members</option>
+                <option value="Brothers">Brothers</option>
+                <option value="Sisters">Sisters</option>
+                <option value="Academics">Academics</option>
+                <option value="Welfare">Welfare</option>
+              </select>
+              <div className="space-y-1">
+                <input
+                  type="url"
+                  value={waNewUrl}
+                  onChange={(e) => {
+                    setWaNewUrl(e.target.value);
+                    if (waNewError) setWaNewError('');
+                  }}
+                  placeholder="WhatsApp invite link (https://chat.whatsapp.com/...)"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                {waNewError && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400">{waNewError}</p>
+                )}
+              </div>
               <textarea
                 rows={2}
                 value={waNewDesc}

@@ -291,13 +291,27 @@ function normalizeServerWhatsappAndFeed(
   const nextGroups = whatsappGroups.map((item) => {
     if (!item || typeof item !== 'object') return item;
     const rec = item as Record<string, unknown>;
+    let updated: Record<string, unknown> = rec;
     const rawPhone = typeof rec.adminPhone === 'string' ? rec.adminPhone : '';
     const digits = rawPhone.replace(/\D/g, '');
     if (!digits || digits === '256756390118' || digits === '0756390118') {
       changed = true;
-      return {...rec, adminPhone: '256754334215'};
+      updated = {...updated, adminPhone: '256754334215'};
     }
-    return rec;
+    const rawInvite = typeof rec.inviteUrl === 'string' ? rec.inviteUrl.trim() : '';
+    if (rawInvite) {
+      try {
+        const parsed = new URL(rawInvite);
+        if (parsed.protocol !== 'https:') {
+          changed = true;
+          updated = {...updated, inviteUrl: ''};
+        }
+      } catch {
+        changed = true;
+        updated = {...updated, inviteUrl: ''};
+      }
+    }
+    return updated;
   });
 
   const nextFeed = liveFeed.map((item) => {
