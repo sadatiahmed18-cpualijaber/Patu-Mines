@@ -1194,11 +1194,11 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
   const isLatinOnly = !versions.arabic && versions.latin && !versions.english;
   const isEnglishOnly = !versions.arabic && !versions.latin && versions.english;
 
-  // Precompute distinct Tajweed rules for every ayah (works online via API tags & offline via analyzer)
+  // Precompute all distinct Tajweed rules for every ayah (works online via API tags & offline via full analyzer)
   const ayahTajweedRulesMap = useMemo(() => {
     const map = new Map<number, ReturnType<typeof extractTajweedRulesForAyah>>();
     for (const a of ayahs) {
-      map.set(a.numberInSurah, extractTajweedRulesForAyah(a.arabic, a.tajweed, false));
+      map.set(a.numberInSurah, extractTajweedRulesForAyah(a.arabic, a.tajweed, true));
     }
     return map;
   }, [ayahs]);
@@ -1268,6 +1268,23 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
   const mushafPageIndex = Math.max(0, surahMushafPages.indexOf(effectiveMushafPage));
   const mushafPageJuz = mushafPageAyahs[0]?.juz ?? activeAyahJuz ?? selectedSurah.juzRange;
   const isFirstMushafPageOfSurah = mushafPageIndex === 0;
+
+  // Aggregate all Tajweed rules appearing on the active Mushaf page
+  const mushafPageTajweedRules = useMemo(() => {
+    const totals = new Map<string, {rule: TajweedRuleInfo; count: number; sample: string}>();
+    for (const a of mushafPageAyahs) {
+      const list = ayahTajweedRulesMap.get(a.numberInSurah) ?? [];
+      for (const item of list) {
+        const prev = totals.get(item.rule.code);
+        if (prev) {
+          prev.count += item.count;
+        } else {
+          totals.set(item.rule.code, {rule: item.rule, count: item.count, sample: item.sample});
+        }
+      }
+    }
+    return TAJWEED_LEGEND_CODES.filter((c) => totals.has(c)).map((c) => totals.get(c)!);
+  }, [mushafPageAyahs, ayahTajweedRulesMap]);
 
   // Neighbor Surah strip matching Screenshot 2 (e.g., 3. Aal-i-Imraan | 2. Al-Baqara | 1. Al-Faatiha)
   const neighborSurahs = useMemo(() => {
@@ -2633,15 +2650,14 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                     )}
                   </div>
 
-                  {versions.arabic && (
-                    <div
-                      dir="rtl"
-                      className={`p-5 sm:p-8 rounded-2xl bg-stone-50 dark:bg-[#0E0E0E] border border-stone-200 dark:border-[#2C2C2C] font-arabic text-justify text-stone-950 dark:text-[#FAF6ED] ${currentFontScale.arabicClass}`}
-                    >
-                      <div className="divide-y divide-stone-200 dark:divide-[#272727]">
-                        <div
-                          className="pb-2 leading-[2.45em] bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_calc(2.45em_-_1px),rgba(148,163,184,0.28)_calc(2.45em_-_1px),rgba(148,163,184,0.28)_2.45em)]"
-                        >
+                  {/* Unified Mushaf Page: Arabic Ruled Lines + Latin + English on the SAME Page */}
+                  <div className="rounded-2xl bg-stone-50 dark:bg-[#0E0E0E] border border-stone-200 dark:border-[#2C2C2C] overflow-hidden">
+                    {versions.arabic && (
+                      <div
+                        dir="rtl"
+                        className={`p-5 sm:p-8 font-arabic text-justify text-stone-950 dark:text-[#FAF6ED] ${currentFontScale.arabicClass}`}
+                      >
+                        <div className="pb-2 leading-[2.45em] bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_calc(2.45em_-_1px),rgba(148,163,184,0.28)_calc(2.45em_-_1px),rgba(148,163,184,0.28)_2.45em)]">
                           {mushafPageAyahs.map((ayah) => {
                             const globalIdx = ayahs.findIndex(
                               (a) => a.numberInSurah === ayah.numberInSurah
@@ -2691,15 +2707,135 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                           })}
                         </div>
                       </div>
+                    )}
 
-                      <p
-                        dir="ltr"
-                        className="text-center font-mono-tabular text-[11px] font-medium text-stone-500 dark:text-zinc-400 pt-4 mt-3 border-t border-stone-200 dark:border-[#242424]"
-                      >
-                        Page {effectiveMushafPage} · Juz {mushafPageJuz}
-                      </p>
-                    </div>
-                  )}
+                    {/* All Tajweed Rules Active on This Mushaf Page */}
+                    {tajweedEnabled && mushafPageTajweedRules.length > 0 && (
+                      <div className="px-5 sm:px-8 py-3.5 border-t border-stone-200 dark:border-[#242424] bg-white/60 dark:bg-[#131313] space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8E6B28] dark:text-[#DFBD7C]">
+                            Tajweed Rules on Page {effectiveMushafPage} ({mushafPageTajweedRules.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowTajweedGuide((v) => !v)}
+                            className="text-[11px] font-medium text-stone-500 dark:text-zinc-400 hover:text-stone-900 dark:hover:text-white"
+                          >
+                            {showTajweedGuide ? 'Hide Full Key' : 'All 17 Rules'}
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {mushafPageTajweedRules.map((item) => {
+                            const isSelected = inspectedRule?.rule.code === item.rule.code;
+                            return (
+                              <button
+                                key={item.rule.code}
+                                type="button"
+                                onClick={() =>
+                                  isSelected
+                                    ? setInspectedRule(null)
+                                    : handleInspectRule(item.rule, item.sample)
+                                }
+                                className={`px-2 py-0.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                                  isSelected
+                                    ? `${item.rule.badgeClass} ring-1 ring-current`
+                                    : 'border-stone-200 dark:border-[#303030] bg-white dark:bg-[#191919] text-stone-700 dark:text-zinc-200 hover:border-[#C8A464]'
+                                }`}
+                              >
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${item.rule.swatchClass}`}
+                                />
+                                <span>{item.rule.name.split(' (')[0]}</span>
+                                <span className="font-mono-tabular opacity-65">×{item.count}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Latin & English Translation Directly Under the Arabic Script on the SAME Page */}
+                    {(versions.latin || versions.english) && (
+                      <div className="px-5 sm:px-8 py-5 border-t border-stone-200 dark:border-[#2A2A2A] bg-stone-100/60 dark:bg-[#141414] space-y-4">
+                        {versions.latin && (
+                          <div className={`space-y-1.5 ${currentFontScale.latinClass}`}>
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#1D7F75] dark:text-[#44BFB2]">
+                              Latin Arabic (Transliteration)
+                            </p>
+                            <p className="text-stone-900 dark:text-zinc-100 leading-relaxed">
+                              {mushafPageAyahs.map((ayah) => {
+                                const globalIdx = ayahs.findIndex(
+                                  (a) => a.numberInSurah === ayah.numberInSurah
+                                );
+                                const isActive = isPlaying && globalIdx === effectivePlayingAyahIndex;
+                                return (
+                                  <button
+                                    key={ayah.numberInSurah}
+                                    type="button"
+                                    onClick={() => globalIdx >= 0 && handlePlaySpecificAyah(globalIdx)}
+                                    className={`inline text-left transition-colors mr-1.5 rounded px-0.5 ${
+                                      isActive
+                                        ? 'bg-[#C8A464]/20 text-[#8E6B28] dark:text-[#F5E3BD]'
+                                        : 'hover:text-[#1D7F75] dark:hover:text-[#44BFB2]'
+                                    }`}
+                                  >
+                                    <span>{ayah.latin || '—'}</span>{' '}
+                                    <span className="font-mono-tabular text-[0.8em] text-[#9A7A3C] dark:text-[#DFBD7C] font-semibold">
+                                      ({ayah.numberInSurah})
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </p>
+                          </div>
+                        )}
+
+                        {versions.english && (
+                          <div
+                            className={`space-y-1.5 ${
+                              versions.latin ? 'pt-4 border-t border-stone-200 dark:border-[#262626]' : ''
+                            } ${currentFontScale.englishClass}`}
+                          >
+                            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-zinc-400">
+                              English Translation (Sahih International)
+                            </p>
+                            <p className="text-stone-800 dark:text-zinc-200 leading-relaxed">
+                              {mushafPageAyahs.map((ayah) => {
+                                const globalIdx = ayahs.findIndex(
+                                  (a) => a.numberInSurah === ayah.numberInSurah
+                                );
+                                const isActive = isPlaying && globalIdx === effectivePlayingAyahIndex;
+                                return (
+                                  <button
+                                    key={ayah.numberInSurah}
+                                    type="button"
+                                    onClick={() => globalIdx >= 0 && handlePlaySpecificAyah(globalIdx)}
+                                    className={`inline text-left transition-colors mr-1.5 rounded px-0.5 ${
+                                      isActive
+                                        ? 'bg-[#C8A464]/20 text-stone-950 dark:text-[#F5E3BD]'
+                                        : 'hover:text-[#8E6B28] dark:hover:text-[#DFBD7C]'
+                                    }`}
+                                  >
+                                    <span>{ayah.english}</span>{' '}
+                                    <span className="font-mono-tabular text-[0.8em] text-stone-500 dark:text-zinc-400 font-semibold">
+                                      ({ayah.numberInSurah})
+                                    </span>
+                                  </button>
+                                );
+                              })}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <p
+                      dir="ltr"
+                      className="text-center font-mono-tabular text-[11px] font-medium text-stone-500 dark:text-zinc-400 py-3 border-t border-stone-200 dark:border-[#242424] bg-stone-50 dark:bg-[#0E0E0E]"
+                    >
+                      Page {effectiveMushafPage} · Juz {mushafPageJuz}
+                    </p>
+                  </div>
 
                   {/* Mushaf Page-by-Page Navigation Bar */}
                   <div className="flex items-center justify-between gap-3 px-2 py-2 rounded-xl bg-stone-50 dark:bg-[#181818] border border-stone-200 dark:border-[#2A2A2A]">
@@ -2728,66 +2864,6 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                       <ChevronRight className="w-4 h-4" />
                     </button>
                   </div>
-
-                  {versions.latin && (
-                    <div
-                      className={`p-6 rounded-2xl bg-stone-50 dark:bg-[#1B1B1B] border border-stone-200 dark:border-[#2C2C2C] text-stone-900 dark:text-zinc-100 space-y-2 ${currentFontScale.latinClass}`}
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A7A3C] dark:text-[#DFBD7C]">
-                        Latin Arabic (Transliteration)
-                      </p>
-                      <p>
-                        {mushafPageAyahs.map((ayah) => {
-                          const globalIdx = ayahs.findIndex(
-                            (a) => a.numberInSurah === ayah.numberInSurah
-                          );
-                          return (
-                            <button
-                              key={ayah.numberInSurah}
-                              type="button"
-                              onClick={() => globalIdx >= 0 && handlePlaySpecificAyah(globalIdx)}
-                              className="inline text-left hover:text-[#8E6B28] dark:hover:text-[#DFBD7C] transition-colors mr-1.5"
-                            >
-                              <span>{ayah.latin || '—'}</span>{' '}
-                              <span className="font-mono-tabular text-[0.8em] text-[#9A7A3C] dark:text-[#DFBD7C] font-semibold">
-                                ({ayah.numberInSurah})
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </p>
-                    </div>
-                  )}
-
-                  {versions.english && (
-                    <div
-                      className={`p-6 rounded-2xl bg-stone-50 dark:bg-[#1B1B1B] border border-stone-200 dark:border-[#2C2C2C] text-stone-800 dark:text-zinc-200 space-y-2 ${currentFontScale.englishClass}`}
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-zinc-400">
-                        English Translation (Sahih International)
-                      </p>
-                      <p>
-                        {mushafPageAyahs.map((ayah) => {
-                          const globalIdx = ayahs.findIndex(
-                            (a) => a.numberInSurah === ayah.numberInSurah
-                          );
-                          return (
-                            <button
-                              key={ayah.numberInSurah}
-                              type="button"
-                              onClick={() => globalIdx >= 0 && handlePlaySpecificAyah(globalIdx)}
-                              className="inline text-left hover:text-[#8E6B28] dark:hover:text-[#DFBD7C] transition-colors mr-1.5"
-                            >
-                              <span>{ayah.english}</span>{' '}
-                              <span className="font-mono-tabular text-[0.8em] text-stone-500 dark:text-zinc-400 font-semibold">
-                                ({ayah.numberInSurah})
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </p>
-                    </div>
-                  )}
                 </div>
               ) : readerMode === 'revision' ? (
                 <div className="space-y-5">
@@ -3089,40 +3165,38 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                                 </p>
                               )}
 
-                              {/* Inline Tajweed Rule Chips when playing this verse (or Rules Key open) */}
-                              {tajweedEnabled &&
-                                verseRules.length > 0 &&
-                                (isActiveAyah || showTajweedGuide) && (
-                                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                                    {verseRules.map((item) => {
-                                      const isSelected = inspectedRule?.rule.code === item.rule.code;
-                                      return (
-                                        <button
-                                          key={item.rule.code}
-                                          type="button"
-                                          onClick={() =>
-                                            isSelected
-                                              ? setInspectedRule(null)
-                                              : handleInspectRule(item.rule, item.sample)
-                                          }
-                                          className={`px-2 py-0.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${
-                                            isSelected
-                                              ? `${item.rule.badgeClass} ring-1 ring-current`
-                                              : 'border-stone-200 dark:border-[#323232] bg-stone-50 dark:bg-[#191919] text-stone-600 dark:text-zinc-300 hover:border-[#C8A464]'
-                                          }`}
-                                        >
-                                          <span
-                                            className={`w-2 h-2 rounded-full shrink-0 ${item.rule.swatchClass}`}
-                                          />
-                                          <span>{item.rule.name.split(' (')[0]}</span>
-                                          <span className="font-mono-tabular opacity-65">
-                                            ×{item.count}
-                                          </span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                )}
+                              {/* Inline Tajweed Rule Chips shown on every verse when Tajweed is enabled */}
+                              {tajweedEnabled && verseRules.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                  {verseRules.map((item) => {
+                                    const isSelected = inspectedRule?.rule.code === item.rule.code;
+                                    return (
+                                      <button
+                                        key={item.rule.code}
+                                        type="button"
+                                        onClick={() =>
+                                          isSelected
+                                            ? setInspectedRule(null)
+                                            : handleInspectRule(item.rule, item.sample)
+                                        }
+                                        className={`px-2 py-0.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors ${
+                                          isSelected
+                                            ? `${item.rule.badgeClass} ring-1 ring-current`
+                                            : 'border-stone-200 dark:border-[#323232] bg-stone-50 dark:bg-[#191919] text-stone-600 dark:text-zinc-300 hover:border-[#C8A464]'
+                                        }`}
+                                      >
+                                        <span
+                                          className={`w-2 h-2 rounded-full shrink-0 ${item.rule.swatchClass}`}
+                                        />
+                                        <span>{item.rule.name.split(' (')[0]}</span>
+                                        <span className="font-mono-tabular opacity-65">
+                                          ×{item.count}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
 
                               {/* Word-by-Word Tiles (matching Screenshot 2) */}
                               {showWordByWord && verseWords && verseWords.length > 0 && (

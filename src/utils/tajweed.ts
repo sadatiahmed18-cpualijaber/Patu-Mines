@@ -275,20 +275,25 @@ export const TAJWEED_RULE_META: Record<string, TajweedRuleInfo> = {
   },
 };
 
-// Curated ordered legend items for the reader legend strip
+// All 17 Tajweed rules ordered for the reader legend & rule identifier
 export const TAJWEED_LEGEND_CODES: string[] = [
+  'm',
+  'o',
+  'p',
+  'n',
   'g',
   'a',
+  'w',
   'u',
   'f',
   'c',
   'i',
   'q',
-  'm',
-  'o',
-  'p',
-  'n',
+  'd',
+  'b',
+  'l',
   'h',
+  's',
 ];
 
 const TAJWEED_TOKEN_REGEX = /\[([a-z]+)(?::\d+)?\[([^\]]*)\]/g;
@@ -326,16 +331,51 @@ export function parseTajweedText(tajweedRaw: string): TajweedSegment[] {
 }
 
 const DIACRITIC_RE = /[\u064B-\u065F\u0670\u06D6-\u06ED]/;
+const FATHA = '\u064E';
+const DAMMA = '\u064F';
+const KASRA = '\u0650';
+const FATHATAN = '\u064B';
+const DAMMATAN = '\u064C';
+const KASRATAN = '\u064D';
 const SHADDAH = '\u0651';
 const SUKOON = '\u0652';
 const SMALL_HIGH_ZERO = '\u06E0';
+const SMALL_HIGH_ROUNDED_ZERO = '\u06DF';
+const SMALL_HIGH_MEEM = '\u06E2';
 const MADDAH = '\u0653';
 const DAGGER_ALIF = '\u0670';
 const QALQALAH_LETTERS = new Set(['ق', 'ط', 'ب', 'ج', 'د']);
+const IDGHAM_GHUNNAH_LETTERS = new Set(['ي', 'ن', 'م', 'و']);
+const IDGHAM_NO_GHUNNAH_LETTERS = new Set(['ل', 'ر']);
+const IKHFA_LETTERS = new Set([
+  'ت', 'ث', 'ج', 'د', 'ذ', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ف', 'ق', 'ك',
+]);
+const HAMZAH_FORMS = new Set(['ء', 'أ', 'إ', 'ؤ', 'ئ', 'آ']);
+const SUN_LETTERS = new Set([
+  'ت', 'ث', 'د', 'ذ', 'ر', 'ز', 'س', 'ش', 'ص', 'ض', 'ط', 'ظ', 'ل', 'ن',
+]);
+
+function hasTanween(marks: string): boolean {
+  return marks.includes(FATHATAN) || marks.includes(DAMMATAN) || marks.includes(KASRATAN);
+}
+
+function hasAnyVowel(marks: string): boolean {
+  return (
+    marks.includes(FATHA) ||
+    marks.includes(DAMMA) ||
+    marks.includes(KASRA) ||
+    hasTanween(marks) ||
+    marks.includes(SHADDAH)
+  );
+}
+
+function isArabicLetter(ch: string): boolean {
+  return /[\u0621-\u064A\u0671]/.test(ch);
+}
 
 /**
- * Offline fallback analyzer for plain Uthmani Arabic text that lacks bracketed Tajweed tags
- * (for example, verses cached before Tajweed metadata was stored).
+ * Full contextual fallback analyzer for plain Uthmani Arabic text that lacks bracketed
+ * Tajweed tags (e.g., offline verses or cached scripts without tag metadata).
  */
 export function analyzeArabicForTajweed(arabicText: string): TajweedSegment[] {
   if (!arabicText) return [];
@@ -352,6 +392,21 @@ export function analyzeArabicForTajweed(arabicText: string): TajweedSegment[] {
     }
   }
 
+  const nextLetterIndex = (fromIdx: number): number => {
+    for (let j = fromIdx + 1; j < clusters.length; j++) {
+      if (isArabicLetter(clusters[j].base)) return j;
+    }
+    return -1;
+  };
+
+  let lastLetterIdx = -1;
+  for (let i = clusters.length - 1; i >= 0; i--) {
+    if (isArabicLetter(clusters[i].base)) {
+      lastLetterIdx = i;
+      break;
+    }
+  }
+
   const segments: TajweedSegment[] = [];
   const pushSeg = (text: string, ruleCode?: string) => {
     const prev = segments[segments.length - 1];
@@ -364,23 +419,76 @@ export function analyzeArabicForTajweed(arabicText: string): TajweedSegment[] {
 
   for (let i = 0; i < clusters.length; i++) {
     const cur = clusters[i];
+    const prev = i > 0 ? clusters[i - 1] : null;
+    const nxtIdx = nextLetterIndex(i);
+    const nxt = nxtIdx >= 0 ? clusters[nxtIdx] : null;
     let ruleCode: string | undefined;
 
     if (cur.base === 'ٱ') {
       ruleCode = 'h';
+    } else if (
+      cur.marks.includes(SMALL_HIGH_ROUNDED_ZERO) ||
+      (cur.base === 'ا' && cur.marks.includes(SMALL_HIGH_ZERO))
+    ) {
+      ruleCode = 's';
+    } else if (
+      cur.base === 'ل' &&
+      prev?.base === 'ٱ' &&
+      nxt &&
+      (nxt.marks.includes(SHADDAH) || SUN_LETTERS.has(nxt.base)) &&
+      !cur.marks.includes(SUKOON)
+    ) {
+      ruleCode = 'l';
+    } else if (cur.marks.includes(MADDAH)) {
+      ruleCode = nxt && (nxt.marks.includes(SHADDAH) || nxt.marks.includes(SUKOON))
+        ? 'm'
+        : nxt && HAMZAH_FORMS.has(nxt.base)
+          ? 'o'
+          : 'm';
+    } else if (cur.marks.includes(SMALL_HIGH_MEEM)) {
+      ruleCode = 'i';
+    } else if (
+      (cur.base === 'ن' && (!hasAnyVowel(cur.marks) || cur.marks.includes(SUKOON))) ||
+      hasTanween(cur.marks)
+    ) {
+      if (cur.base === 'ن' && cur.marks.includes(SHADDAH)) {
+        ruleCode = 'g';
+      } else if (nxt) {
+        if (nxt.base === 'ب') {
+          ruleCode = 'i';
+        } else if (IDGHAM_GHUNNAH_LETTERS.has(nxt.base)) {
+          ruleCode = 'a';
+        } else if (IDGHAM_NO_GHUNNAH_LETTERS.has(nxt.base)) {
+          ruleCode = 'u';
+        } else if (IKHFA_LETTERS.has(nxt.base)) {
+          ruleCode = 'f';
+        }
+      }
     } else if ((cur.base === 'ن' || cur.base === 'م') && cur.marks.includes(SHADDAH)) {
       ruleCode = 'g';
-    } else if (cur.marks.includes(MADDAH)) {
-      ruleCode = 'o';
+    } else if (
+      cur.base === 'م' &&
+      (cur.marks.includes(SUKOON) || !hasAnyVowel(cur.marks)) &&
+      nxt
+    ) {
+      if (nxt.base === 'م') {
+        ruleCode = 'w';
+      } else if (nxt.base === 'ب') {
+        ruleCode = 'c';
+      }
+    } else if (
+      QALQALAH_LETTERS.has(cur.base) &&
+      (cur.marks.includes(SUKOON) || cur.marks.includes(SMALL_HIGH_ZERO) || i === lastLetterIdx)
+    ) {
+      ruleCode = 'q';
     } else if (cur.base === DAGGER_ALIF) {
       ruleCode = 'n';
     } else if (
-      QALQALAH_LETTERS.has(cur.base) &&
-      (cur.marks.includes(SUKOON) || cur.marks.includes(SMALL_HIGH_ZERO))
+      (cur.base === 'ا' && prev?.marks.includes(FATHA) && !hasAnyVowel(cur.marks)) ||
+      (cur.base === 'و' && prev?.marks.includes(DAMMA) && (!hasAnyVowel(cur.marks) || cur.marks.includes(SUKOON))) ||
+      (cur.base === 'ي' && prev?.marks.includes(KASRA) && (!hasAnyVowel(cur.marks) || cur.marks.includes(SUKOON)))
     ) {
-      ruleCode = 'q';
-    } else if (cur.marks.includes('\u06E2')) {
-      ruleCode = 'i';
+      ruleCode = nxtIdx === lastLetterIdx && lastLetterIdx > i ? 'p' : 'n';
     }
 
     pushSeg(cur.full, ruleCode);
@@ -406,7 +514,7 @@ const RULE_DISPLAY_ORDER = [
 export function extractTajweedRulesForAyah(
   arabicText: string,
   tajweedText?: string,
-  includeSilent = false
+  includeSilent = true
 ): AyahTajweedSummary[] {
   const segments =
     tajweedText && tajweedText.includes('[')
