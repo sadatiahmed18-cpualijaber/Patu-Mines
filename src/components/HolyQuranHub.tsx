@@ -559,7 +559,6 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
   };
   const arabicFontClass =
     arabicScript === 'uthmani' ? 'font-arabic-uthmani' : 'font-arabic';
-  const effectiveTajweedEnabled = tajweedEnabled && arabicScript !== 'simple-clean';
 
   // Font Size Step (0..5 -> 18px..48px)
   const [fontStep, setFontStep] = useState<number>(() => {
@@ -576,6 +575,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
 
   // Tajweed Coloring & Identification State
   const [tajweedEnabled, setTajweedEnabled] = useState<boolean>(true);
+  const effectiveTajweedEnabled = tajweedEnabled && arabicScript !== 'simple-clean';
   const [showTajweedGuide, setShowTajweedGuide] = useState<boolean>(false);
   const [inspectedRule, setInspectedRule] = useState<{
     rule: TajweedRuleInfo;
