@@ -255,6 +255,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [adminEmailInput, setAdminEmailInput] = useState('');
   const [adminPasscodeInput, setAdminPasscodeInput] = useState('');
   const [gateError, setGateError] = useState('');
+  const [showAdminVerificationForm, setShowAdminVerificationForm] = useState(false);
   const [importStatus, setImportStatus] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
   const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
@@ -471,7 +472,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
   const [brandingFeedback, setBrandingFeedback] = useState('');
 
-  // Direct Single-Step Admin Gate: restrict access strictly to recognized Admin accounts
+  // Direct Single-Step Admin Gate: show Not Authorized to non-admins while keeping Admin verification reachable
   if (!isAdminAuthenticated || !adminSession) {
     const normalizedUserEmail = currentUser?.email?.trim().toLowerCase() ?? '';
     const isRecognizedAdminAccount = Boolean(
@@ -485,7 +486,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           ))
     );
 
-    if (!isRecognizedAdminAccount) {
+    if (!isRecognizedAdminAccount && !showAdminVerificationForm) {
       return (
         <div className="max-w-md mx-auto bg-white dark:bg-[#121916] border border-red-200 dark:border-red-900/50 rounded-2xl p-8 text-center space-y-5">
           <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
@@ -496,34 +497,32 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               Not Authorized
             </h1>
             <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
-              {currentUser
-                ? 'You are not authorized to access the Admin Dashboard. This section is restricted to authorized BUMSA administrators only.'
-                : 'You are not authorized to view this section. Please sign in with an authorized administrator account to continue.'}
+              You are not authorized to access the Admin Dashboard or Members Database. This area
+              is restricted to authorized BUMSA administrators only.
             </p>
           </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-2">
-            {!currentUser && onNavigateAccount && (
-              <button
-                type="button"
-                onClick={onNavigateAccount}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
-              >
-                Sign In to Account
-              </button>
-            )}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
             {onNavigateHome && (
               <button
                 type="button"
                 onClick={onNavigateHome}
-                className={`w-full sm:w-auto px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                  !currentUser && onNavigateAccount
-                    ? 'border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800'
-                    : 'bg-[#14532D] hover:bg-[#0F4022] text-white'
-                }`}
+                className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
               >
                 Back to Campus Hub
               </button>
             )}
+          </div>
+          <div className="pt-3 border-t border-stone-200 dark:border-zinc-800">
+            <button
+              type="button"
+              onClick={() => {
+                setGateError('');
+                setShowAdminVerificationForm(true);
+              }}
+              className="text-xs font-medium text-stone-500 hover:text-[#14532D] dark:text-zinc-400 dark:hover:text-emerald-400 underline-offset-2 hover:underline transition-colors"
+            >
+              Administrator? Verify Admin Access
+            </button>
           </div>
         </div>
       );
@@ -540,7 +539,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </h1>
           <p className="text-sm text-stone-600 dark:text-zinc-300">
             Authorized administrators only. Enter your Admin email and 5-digit passcode to access
-            admin services, publish updates, and upload events, photos, videos, and announcements.
+            the Admin Dashboard and Members Database.
           </p>
         </div>
 
@@ -550,9 +549,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             setGateError('');
             const res = onAdminSignIn(adminEmailInput, adminPasscodeInput);
             if (!res.ok) {
-              setGateError(res.error ?? 'Invalid Admin email or 5-digit passcode.');
+              setGateError(
+                res.error
+                  ? `Not authorized. ${res.error}`
+                  : 'Not authorized. Invalid Admin email or 5-digit passcode.'
+              );
             } else {
               setAdminPasscodeInput('');
+              setShowAdminVerificationForm(false);
             }
           }}
           className="space-y-4"
@@ -589,16 +593,31 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             />
           </div>
           {gateError && (
-            <p className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 text-xs">
+            <p className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/60 text-xs">
               {gateError}
             </p>
           )}
-          <button
-            type="submit"
-            className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
-          >
-            Sign In to Admin Dashboard
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              type="submit"
+              className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
+            >
+              Verify &amp; Open Admin Dashboard
+            </button>
+            {!isRecognizedAdminAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGateError('');
+                  setAdminPasscodeInput('');
+                  setShowAdminVerificationForm(false);
+                }}
+                className="w-full py-2 px-4 rounded-lg border border-stone-200 dark:border-zinc-700 text-xs font-medium text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800 transition-colors"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
         </form>
       </div>
     );
