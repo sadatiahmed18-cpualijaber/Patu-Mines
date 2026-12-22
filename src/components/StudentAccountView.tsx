@@ -11,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE} from '../data/seedData';
+import {DAILY_QURAN_REMINDERS} from '../data/dailyQuranAndSiyar';
 import {SURAH_CATALOG} from '../data/quranCatalog';
 import {deriveYearOfEntry, estimateGraduationDate} from '../store/useBumsaStore';
 import {
@@ -580,9 +581,14 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
   const mySavedSurahs = SURAH_CATALOG.filter((s) =>
     currentUser.savedSurahs.includes(s.number)
   );
-  const mySavedReminders = reminders.filter((r) =>
-    currentUser.savedReminders.includes(r.id)
-  );
+  const mySavedReminders = [
+    ...reminders.filter((r) => currentUser.savedReminders.includes(r.id)),
+    ...DAILY_QURAN_REMINDERS.filter(
+      (r) =>
+        currentUser.savedReminders.includes(r.id) &&
+        !reminders.some((existing) => existing.id === r.id)
+    ).map((r) => ({...r, date: 'Daily Verse'})),
+  ];
 
   const myEmails = emailNotifications.filter(
     (n) => n.recipientEmail.toLowerCase() === currentUser.email.toLowerCase()

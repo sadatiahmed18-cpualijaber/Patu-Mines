@@ -13,6 +13,7 @@ import {
   Video,
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE, HERO_MOSQUE_IMAGE} from '../data/seedData';
+import {getTodayQuranReminder, getTodaySiyarStory} from '../data/dailyQuranAndSiyar';
 import {BumsaDatabaseState} from '../store/useBumsaStore';
 import {NavSection} from '../types/bumsa';
 import {
@@ -59,7 +60,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const pinnedAnnouncements = [...db.announcements]
     .sort((a, b) => Number(b.pinned) - Number(a.pinned))
     .slice(0, 3);
-  const todaysReminder = db.reminders[0];
+  const todaysReminder = getTodayQuranReminder(now);
+  const todaysSiyarStory = getTodaySiyarStory(now);
   const latestFeed = db.liveFeed.slice(0, 2);
 
   const mosquePhoto = db.branding?.mosquePhotoDataUrl || HERO_MOSQUE_IMAGE;
@@ -379,39 +381,69 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
       {/* Two-Column Daily Reminder + Announcements & Events */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-5 bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7 flex flex-col justify-between">
-          {todaysReminder ? (
-            <div className="space-y-5">
-              <div className="flex items-center justify-between text-xs text-stone-500 dark:text-zinc-400">
-                <span>Daily Islamic Reminder · {todaysReminder.category}</span>
+        <div className="lg:col-span-5 space-y-6">
+          {/* Daily Qur'an Verse Reminder (Changes Automatically Every Day) */}
+          <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7 flex flex-col justify-between">
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                <span className="font-semibold text-[#14532D] dark:text-emerald-400">
+                  Daily Qur&apos;an Reminder
+                </span>
                 <span className="tabular-nums">{todaysReminder.date}</span>
               </div>
               <h2 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
                 {todaysReminder.title}
               </h2>
-              <p className="font-arabic text-2xl leading-loose text-[#14532D] dark:text-emerald-300 pt-2">
+              <p className="font-arabic text-2xl leading-loose text-[#14532D] dark:text-emerald-300 pt-1">
                 {todaysReminder.arabicText}
               </p>
               <blockquote className="text-sm font-medium text-stone-800 dark:text-zinc-200 italic leading-relaxed">
                 &ldquo;{todaysReminder.translation}&rdquo;
               </blockquote>
               <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
-                Source: {todaysReminder.source}
+                {todaysReminder.source}
               </p>
               <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
                 {todaysReminder.reflection}
               </p>
             </div>
-          ) : null}
-          <div className="pt-6">
-            <button
-              type="button"
-              onClick={() => onNavigate('community')}
-              className="text-sm font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5"
-            >
-              Read all reminders &amp; notices
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            <div className="pt-5">
+              <button
+                type="button"
+                onClick={() => onNavigate('community')}
+                className="text-sm font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5"
+              >
+                Read daily Qur&apos;an verses &amp; stories
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Daily Story from Siyar A'lam an-Nubala (Imam adh-Dhahabi) */}
+          <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3.5">
+            <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+              <span className="font-semibold text-[#8E6B28] dark:text-[#DFBD7C]">
+                Siyar A&apos;lam an-Nubala
+              </span>
+              <span className="tabular-nums">{todaysSiyarStory.date}</span>
+            </div>
+            <div>
+              <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                {todaysSiyarStory.title}
+              </h3>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                {todaysSiyarStory.figure} · {todaysSiyarStory.era}
+              </p>
+            </div>
+            <p className="text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">
+              {todaysSiyarStory.story}
+            </p>
+            <p className="text-xs font-medium text-[#14532D] dark:text-emerald-300 pt-2 border-t border-stone-200 dark:border-zinc-800">
+              Lesson: {todaysSiyarStory.lesson}
+            </p>
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+              {todaysSiyarStory.source}
+            </p>
           </div>
         </div>
 

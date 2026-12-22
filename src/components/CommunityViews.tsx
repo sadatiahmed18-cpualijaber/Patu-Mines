@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   Bookmark,
   Calendar,
@@ -25,6 +25,11 @@ import {
   StudentAccount,
   WhatsappGroup,
 } from '../types/bumsa';
+import {
+  DailySiyarStory,
+  getRecentQuranReminders,
+  getRecentSiyarStories,
+} from '../data/dailyQuranAndSiyar';
 import {getFeedPhotos, getYouTubeEmbedUrl} from '../utils/mediaHelpers';
 import {getSafeWhatsappInviteUrl} from '../utils/whatsappHelpers';
 import {
@@ -66,16 +71,51 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
   const [filter, setFilter] = useState<'All' | AnnouncementCategory>('All');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [lightboxPhoto, setLightboxPhoto] = useState<{url: string; title: string} | null>(null);
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const sortedAnnouncements = [...announcements]
     .filter((a) => (filter === 'All' ? true : a.category === filter))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
+
+  // Daily rotating Qur'an-only reminders (today first) + any admin-added Qur'an verses
+  const dailyQuranFeed: DailyReminder[] = (() => {
+    const autoRecent = getRecentQuranReminders(4, now);
+    const adminQuranOnly = reminders.filter((r) => r.category === 'Quran');
+    const seen = new Set<string>();
+    const combined: DailyReminder[] = [];
+    for (const item of [autoRecent[0], ...adminQuranOnly, ...autoRecent.slice(1)]) {
+      if (!item) continue;
+      const key = item.source.trim().toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      combined.push(item);
+    }
+    return combined;
+  })();
+
+  const siyarStories = getRecentSiyarStories(3, now);
 
   const handleCopyReminder = async (rem: DailyReminder) => {
     const text = `${rem.title}\n\n${rem.arabicText}\n"${rem.translation}"\n— ${rem.source}\n\n${rem.reflection}\n\nShared via BUMSA Nagongera Campus`;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(rem.id);
+      window.setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      // Ignore clipboard denial
+    }
+  };
+
+  const handleCopyStory = async (story: DailySiyarStory) => {
+    const text = `${story.title}\n${story.figure} · ${story.era}\n\n${story.story}\n\nLesson: ${story.lesson}\nSource: ${story.source}\n\nShared via BUMSA Nagongera Campus`;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(story.id);
       window.setTimeout(() => setCopiedId(null), 2000);
     } catch {
       // Ignore clipboard denial
@@ -423,31 +463,119 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
           </div>
         </section>
 
-        {/* Daily Islamic Reminders */}
-        <section className="lg:col-span-5 space-y-5">
-          <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
-            Daily Islamic Reminders
-          </h2>
+        {/* Daily Qur'an Reminders & Siyar A'lam an-Nubala Stories */}
+        <section className="lg:col-span-5 space-y-6">
           <div className="space-y-4">
-            {reminders.map((rem) => {
-              const isSaved = currentUser?.savedReminders.includes(rem.id) ?? false;
-              const isCopied = copiedId === rem.id;
-              return (
-                <article
-                  key={rem.id}
-                  className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4"
-                >
-                  <div className="flex items-center justify-between text-xs text-stone-500 dark:text-zinc-400">
-                    <span>
-                      {rem.category} · {rem.date}
-                    </span>
-                    <div className="flex items-center gap-2">
+            <div>
+              <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                Daily Qur&apos;an Reminders
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                Updates automatically every day with a selected Qur&apos;an verse.
+              </p>
+            </div>
+            <div className="space-y-4">
+              {dailyQuranFeed.map((rem, idx) => {
+                const isSaved = currentUser?.savedReminders.includes(rem.id) ?? false;
+                const isCopied = copiedId === rem.id;
+                return (
+                  <article
+                    key={`${rem.id}-${rem.date}`}
+                    className={`bg-white dark:bg-[#121916] border rounded-2xl p-6 space-y-3.5 ${
+                      idx === 0
+                        ? 'border-[#14532D]/40 dark:border-emerald-700/60'
+                        : 'border-stone-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between text-xs text-stone-500 dark:text-zinc-400">
+                      <span className="font-medium">
+                        {idx === 0 ? "Today's Verse · " : ''}Qur&apos;an · {rem.date}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyReminder(rem)}
+                          className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300"
+                          title="Copy verse"
+                          aria-label="Copy verse"
+                        >
+                          {isCopied ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                        {currentUser && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleSaveReminder(rem.id)}
+                            className={`p-1.5 rounded-md border transition-colors ${
+                              isSaved
+                                ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800'
+                            }`}
+                            title={isSaved ? 'Remove bookmark' : 'Bookmark verse'}
+                            aria-label={isSaved ? 'Remove bookmark' : 'Bookmark verse'}
+                          >
+                            <Bookmark className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                      {rem.title}
+                    </h3>
+                    <p className="font-arabic text-xl leading-loose text-[#14532D] dark:text-emerald-300">
+                      {rem.arabicText}
+                    </p>
+                    <p className="text-sm italic text-stone-800 dark:text-zinc-200 leading-relaxed">
+                      &ldquo;{rem.translation}&rdquo;
+                    </p>
+                    <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
+                      {rem.source}
+                    </p>
+                    <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
+                      {rem.reflection}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Daily Stories from Siyar A'lam an-Nubala (Imam adh-Dhahabi) */}
+          <div className="space-y-4">
+            <div>
+              <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                Daily Stories · Siyar A&apos;lam an-Nubala
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                At least one inspiring biography every day from Imam adh-Dhahabi&apos;s classic
+                work.
+              </p>
+            </div>
+            <div className="space-y-4">
+              {siyarStories.map((story, idx) => {
+                const isCopied = copiedId === story.id;
+                return (
+                  <article
+                    key={`${story.id}-${story.date}`}
+                    className={`bg-white dark:bg-[#121916] border rounded-2xl p-6 space-y-3 ${
+                      idx === 0
+                        ? 'border-[#C8A464]/70 dark:border-[#C8A464]/50'
+                        : 'border-stone-200 dark:border-zinc-800'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
+                      <span className="font-semibold text-[#8E6B28] dark:text-[#DFBD7C]">
+                        {idx === 0 ? "Today's Story" : 'Earlier Story'} · {story.date}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => handleCopyReminder(rem)}
+                        onClick={() => handleCopyStory(story)}
                         className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300"
-                        title="Copy reminder text"
-                        aria-label="Copy reminder text"
+                        title="Copy story"
+                        aria-label="Copy story"
                       >
                         {isCopied ? (
                           <Check className="w-3.5 h-3.5 text-emerald-600" />
@@ -455,41 +583,28 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                           <Copy className="w-3.5 h-3.5" />
                         )}
                       </button>
-                      {currentUser && (
-                        <button
-                          type="button"
-                          onClick={() => onToggleSaveReminder(rem.id)}
-                          className={`p-1.5 rounded-md border transition-colors ${
-                            isSaved
-                              ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800'
-                          }`}
-                          title={isSaved ? 'Remove bookmark' : 'Bookmark reminder'}
-                          aria-label={isSaved ? 'Remove bookmark' : 'Bookmark reminder'}
-                        >
-                          <Bookmark className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                     </div>
-                  </div>
-                  <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                    {rem.title}
-                  </h3>
-                  <p className="font-arabic text-xl leading-loose text-[#14532D] dark:text-emerald-300">
-                    {rem.arabicText}
-                  </p>
-                  <p className="text-sm italic text-stone-800 dark:text-zinc-200 leading-relaxed">
-                    &ldquo;{rem.translation}&rdquo;
-                  </p>
-                  <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
-                    {rem.source} · Shared by {rem.author}
-                  </p>
-                  <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
-                    {rem.reflection}
-                  </p>
-                </article>
-              );
-            })}
+                    <div>
+                      <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                        {story.title}
+                      </h3>
+                      <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                        {story.figure} · {story.era}
+                      </p>
+                    </div>
+                    <p className="text-sm text-stone-700 dark:text-zinc-300 leading-relaxed">
+                      {story.story}
+                    </p>
+                    <p className="text-xs font-medium text-[#14532D] dark:text-emerald-300 pt-2 border-t border-stone-200 dark:border-zinc-800">
+                      Lesson: {story.lesson}
+                    </p>
+                    <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                      {story.source}
+                    </p>
+                  </article>
+                );
+              })}
+            </div>
           </div>
         </section>
       </div>

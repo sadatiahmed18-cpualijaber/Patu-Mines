@@ -412,7 +412,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   // Create Reminder state
   const [remTitle, setRemTitle] = useState('');
-  const [remCat, setRemCat] = useState<ReminderCategory>('Hadith');
+  const [remCat, setRemCat] = useState<ReminderCategory>('Quran');
   const [remArabic, setRemArabic] = useState('');
   const [remTrans, setRemTrans] = useState('');
   const [remSource, setRemSource] = useState('');
@@ -2755,17 +2755,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   onChange={(e) => setRemCat(e.target.value as ReminderCategory)}
                   className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
                 >
-                  <option value="Hadith">Hadith</option>
                   <option value="Quran">Quran</option>
-                  <option value="Sunnah">Sunnah</option>
-                  <option value="Character">Character</option>
                 </select>
               </div>
               <input
                 type="text"
                 value={remArabic}
                 onChange={(e) => setRemArabic(e.target.value)}
-                placeholder="Arabic text (optional)"
+                placeholder="Arabic Qur'an verse"
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm font-arabic"
               />
               <textarea
@@ -2773,14 +2770,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 required
                 value={remTrans}
                 onChange={(e) => setRemTrans(e.target.value)}
-                placeholder="English translation / Hadith text"
+                placeholder="English translation of the verse"
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
               />
               <input
                 type="text"
                 value={remSource}
                 onChange={(e) => setRemSource(e.target.value)}
-                placeholder="Source (e.g. Sahih Muslim 2699)"
+                placeholder="Surah & Ayah (e.g. Surah Ash-Sharh 94:5–6)"
                 className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
               />
               <textarea
