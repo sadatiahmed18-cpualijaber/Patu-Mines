@@ -1070,6 +1070,228 @@ export function useBumsaStore() {
   const initialMountRef = useRef<boolean>(true);
   const pushInFlightRef = useRef<boolean>(false);
   const serverInitializedRef = useRef<boolean | null>(null);
+  const skipNextPrivatePushRef = useRef<string | null>(null);
+  const privateInitialLoadedRef = useRef<boolean>(false);
+
+  const privateStateFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        members: db.members,
+        accounts: db.accounts.map((a) => ({...a, password: ''})),
+        adminNotifications: db.adminNotifications,
+      }),
+    [db.members, db.accounts, db.adminNotifications]
+  );
+
+  const pushPrivateStateToServer = useCallback(
+    async (
+      payload: {
+        members: Member[];
+        accounts: StudentAccount[];
+        adminNotifications: AdminNotification[];
+      },
+      auth: {email: string; passcode: string}
+    ) => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+      try {
+        const res = await fetch('/api/admin/private-state/sync', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            auth,
+            members: payload.members,
+            accounts: payload.accounts.map((a) => ({
+              ...a,
+              password: a.isPrimaryAdmin ? '' : a.password,
+            })),
+            adminNotifications: payload.adminNotifications,
+          }),
+        });
+        return res.ok;
+      } catch {
+        return false;
+      }
+    },
+    []
+  );
+
+  const syncPrivateStateNow = useCallback(
+    async (authOverride?: {email: string; passcode: string}): Promise<{ok: boolean; message: string; addedMembers: number}> => {
+      const auth = authOverride ?? activeAdminAuth;
+      if (!auth) {
+        return {ok: false, message: 'Grand Admin verification required.', addedMembers: 0};
+      }
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return {ok: false, message: 'Offline — showing saved local records.', addedMembers: 0};
+      }
+      try {
+        const res = await fetch('/api/admin/private-state', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({auth}),
+        });
+        if (!res.ok) {
+          return {ok: false, message: 'Not authorized to sync member records.', addedMembers: 0};
+        }
+        const remote = (await res.json()) as {
+          ok?: boolean;
+          updatedAt?: number;
+          members?: Member[];
+          accounts?: StudentAccount[];
+          adminNotifications?: AdminNotification[];
+        };
+        const remoteMembers = Array.isArray(remote.members) ? remote.members : [];
+        const remoteAccounts = Array.isArray(remote.accounts) ? remote.accounts : [];
+        const remoteNotifs = Array.isArray(remote.adminNotifications)
+          ? remote.adminNotifications
+          : [];
+
+        if (
+          (remote.updatedAt ?? 0) === 0 &&
+          remoteMembers.length === 0 &&
+          remoteAccounts.length === 0 &&
+          (db.members.length > 0 || db.accounts.length > 0)
+        ) {
+          await pushPrivateStateToServer(
+            {
+              members: db.members,
+              accounts: db.accounts,
+              adminNotifications: db.adminNotifications,
+            },
+            auth
+          );
+          privateInitialLoadedRef.current = true;
+          return {ok: true, message: 'Synced local records to server.', addedMembers: 0};
+        }
+
+        let addedMembers = 0;
+        const seenMemberKeys = new Set<string>();
+        const mergedMembers: Member[] = [];
+        const pushMember = (m: Member, isRemote: boolean) => {
+          if (!m || !m.regNumber) return;
+          const regKey = m.regNumber.trim().toUpperCase();
+          const idKey = `id:${m.id}`;
+          if (seenMemberKeys.has(regKey) || seenMemberKeys.has(idKey)) return;
+          seenMemberKeys.add(regKey);
+          seenMemberKeys.add(idKey);
+          mergedMembers.push(m);
+          if (isRemote) addedMembers += 1;
+        };
+        for (const m of db.members) pushMember(m, false);
+        for (const rm of remoteMembers) pushMember(rm, true);
+
+        const localAccById = new Map<string, StudentAccount>();
+        const localAccByEmail = new Map<string, StudentAccount>();
+        for (const a of db.accounts) {
+          localAccById.set(a.id, a);
+          localAccByEmail.set(a.email.trim().toLowerCase(), a);
+        }
+        const seenAccKeys = new Set<string>();
+        const mergedAccounts: StudentAccount[] = [];
+        const pushAcc = (a: StudentAccount) => {
+          if (!a || !a.email) return;
+          const emailKey = `e:${a.email.trim().toLowerCase()}`;
+          const regKey = `r:${a.regNumber.trim().toUpperCase()}`;
+          if (seenAccKeys.has(emailKey) || seenAccKeys.has(regKey)) return;
+          seenAccKeys.add(emailKey);
+          seenAccKeys.add(regKey);
+          const localMatch =
+            localAccById.get(a.id) ?? localAccByEmail.get(a.email.trim().toLowerCase());
+          if (localMatch) {
+            mergedAccounts.push({
+              ...localMatch,
+              ...a,
+              password: localMatch.password || a.password || '',
+              isPrimaryAdmin: localMatch.isPrimaryAdmin || false,
+              role: localMatch.isPrimaryAdmin ? 'admin' : 'student',
+            });
+          } else {
+            mergedAccounts.push({
+              ...a,
+              role: 'student',
+              isPrimaryAdmin: false,
+            });
+          }
+        };
+        for (const a of db.accounts) pushAcc(a);
+        for (const ra of remoteAccounts) pushAcc(ra);
+
+        const seenNotifIds = new Set<string>();
+        const mergedNotifs: AdminNotification[] = [];
+        for (const n of [...remoteNotifs, ...db.adminNotifications]) {
+          if (!n || !n.id || seenNotifIds.has(n.id)) continue;
+          seenNotifIds.add(n.id);
+          mergedNotifs.push(n);
+        }
+
+        const nextMergedSnapshot = {
+          members: mergedMembers,
+          accounts: mergedAccounts,
+          adminNotifications: mergedNotifs.slice(0, 200),
+        };
+        skipNextPrivatePushRef.current = JSON.stringify({
+          members: mergedMembers,
+          accounts: mergedAccounts.map((a) => ({...a, password: ''})),
+          adminNotifications: nextMergedSnapshot.adminNotifications,
+        });
+        setDb((prev) => ({
+          ...prev,
+          members: nextMergedSnapshot.members,
+          accounts: nextMergedSnapshot.accounts,
+          adminNotifications: nextMergedSnapshot.adminNotifications,
+        }));
+
+        privateInitialLoadedRef.current = true;
+        if (
+          nextMergedSnapshot.members.length > remoteMembers.length ||
+          nextMergedSnapshot.accounts.length > remoteAccounts.length
+        ) {
+          void pushPrivateStateToServer(nextMergedSnapshot, auth);
+        }
+
+        return {
+          ok: true,
+          addedMembers,
+          message:
+            addedMembers > 0
+              ? `Synced ${addedMembers} new member registration(s) from server.`
+              : 'Member database is up to date.',
+        };
+      } catch {
+        return {ok: false, message: 'Could not reach server to sync members.', addedMembers: 0};
+      }
+    },
+    [activeAdminAuth, db.members, db.accounts, db.adminNotifications, pushPrivateStateToServer]
+  );
+
+  // Automatically pull server-stored registrations when the Grand Admin unlocks the console
+  useEffect(() => {
+    if (!activeAdminAuth) {
+      privateInitialLoadedRef.current = false;
+      return;
+    }
+    void syncPrivateStateNow(activeAdminAuth);
+  }, [activeAdminAuth?.email, activeAdminAuth?.passcode]);
+
+  // Automatically push Grand Admin member/account/notification edits back to the server
+  useEffect(() => {
+    if (!activeAdminAuth || !privateInitialLoadedRef.current) return;
+    if (skipNextPrivatePushRef.current === privateStateFingerprint) {
+      skipNextPrivatePushRef.current = null;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void pushPrivateStateToServer(
+        {
+          members: db.members,
+          accounts: db.accounts,
+          adminNotifications: db.adminNotifications,
+        },
+        activeAdminAuth
+      );
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [activeAdminAuth, privateStateFingerprint, db.members, db.accounts, db.adminNotifications, pushPrivateStateToServer]);
 
   const pushPublicStateToServer = useCallback(
     async (
@@ -1589,6 +1811,28 @@ export function useBumsaStore() {
         'Student Portal Account'
       );
 
+      const linkedMember: Member = {
+        id: makeId('mem'),
+        fullName: newAcc.fullName,
+        regNumber: newAcc.regNumber,
+        email: newAcc.email,
+        phone: newAcc.phone,
+        gender: newAcc.gender ?? 'Brother',
+        faculty: newAcc.faculty,
+        program: newAcc.program,
+        yearOfStudy: newAcc.yearOfStudy,
+        yearOfEntry: newAcc.yearOfEntry,
+        graduationDate: newAcc.graduationDate,
+        residence: newAcc.hostel || newAcc.placeOfResidence || 'Nagongera Campus Hostel',
+        hostel: newAcc.hostel,
+        placeOfResidence: newAcc.placeOfResidence,
+        nextOfKin: newAcc.nextOfKin,
+        committee: 'General Membership',
+        photoDataUrl: newAcc.photoDataUrl,
+        status: newAcc.membershipStatus ?? (isAlumni ? 'Alumni' : 'Active'),
+        joinedAt: createdAt,
+      };
+
       setDb((prev) => {
         const nextLogs = appendLog(
           prev,
@@ -1596,8 +1840,14 @@ export function useBumsaStore() {
           'Created Student Account',
           newAcc.regNumber
         );
+        const alreadyMember = prev.members.some(
+          (m) =>
+            m.regNumber.trim().toUpperCase() === newAcc.regNumber ||
+            m.email.trim().toLowerCase() === newAcc.email
+        );
+        const nextMembers = alreadyMember ? prev.members : [linkedMember, ...prev.members];
         const reconciled = reconcileAlumniState(
-          prev.members,
+          nextMembers,
           [newAcc, ...prev.accounts],
           nextLogs
         );
@@ -1611,6 +1861,15 @@ export function useBumsaStore() {
         };
       });
       setSession((prev) => ({...prev, currentUserId: newAcc.id}));
+
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void fetch('/api/registrations/account', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(newAcc),
+        }).catch(() => {});
+      }
+
       return {ok: true, welcomeEmail};
     },
     [db.accounts, appendLog]
@@ -2415,6 +2674,15 @@ export function useBumsaStore() {
           auditLogs: reconciled.auditLogs,
         };
       });
+
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void fetch('/api/registrations/member', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(newMember),
+        }).catch(() => {});
+      }
+
       return {ok: true, member: newMember, welcomeEmail};
     },
     [db.members, currentUser, appendLog]
@@ -3582,5 +3850,6 @@ export function useBumsaStore() {
     importDatabaseJson,
     resetDemoDatabase,
     forceSyncNow,
+    syncPrivateStateNow,
   };
 }

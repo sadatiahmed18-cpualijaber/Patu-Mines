@@ -66,9 +66,17 @@ interface ServerAdminConfig {
   delegatedAdmins: Array<{email: string; passcode: string}>;
 }
 
+interface ServerPrivateData {
+  updatedAt: number;
+  members: Array<Record<string, unknown>>;
+  accounts: Array<Record<string, unknown>>;
+  adminNotifications: Array<Record<string, unknown>>;
+}
+
 interface PersistedEnvelope {
   publicState: ServerPublicState;
   adminConfig: ServerAdminConfig;
+  privateData: ServerPrivateData;
 }
 
 function createDefaultEnvelope(): PersistedEnvelope {
@@ -92,6 +100,12 @@ function createDefaultEnvelope(): PersistedEnvelope {
       primaryAdminEmail: process.env.BUMSA_ADMIN_EMAIL || 'bategasadati10@gmail.com',
       adminPasscode: process.env.BUMSA_ADMIN_PASSCODE || '20071',
       delegatedAdmins: [],
+    },
+    privateData: {
+      updatedAt: 0,
+      members: [],
+      accounts: [],
+      adminNotifications: [],
     },
   };
 }
@@ -387,6 +401,30 @@ function loadEnvelope(): PersistedEnvelope {
           envelope.publicState.version = Math.max(envelope.publicState.version || 0, 24);
           envelope.publicState.updatedAt = Date.now();
         }
+        if (!envelope.privateData || typeof envelope.privateData !== 'object') {
+          envelope.privateData = {
+            updatedAt: 0,
+            members: [],
+            accounts: [],
+            adminNotifications: [],
+          };
+        } else {
+          envelope.privateData = {
+            updatedAt:
+              typeof envelope.privateData.updatedAt === 'number'
+                ? envelope.privateData.updatedAt
+                : 0,
+            members: Array.isArray(envelope.privateData.members)
+              ? envelope.privateData.members
+              : [],
+            accounts: Array.isArray(envelope.privateData.accounts)
+              ? envelope.privateData.accounts
+              : [],
+            adminNotifications: Array.isArray(envelope.privateData.adminNotifications)
+              ? envelope.privateData.adminNotifications
+              : [],
+          };
+        }
         return envelope;
       }
     } catch {
@@ -431,6 +469,36 @@ function isAuthorizedAdmin(
     email === config.primaryAdminEmail.trim().toLowerCase() &&
     passcode === config.adminPasscode
   );
+}
+
+function safeText(value: unknown, maxLen: number): string {
+  return typeof value === 'string' ? value.trim().slice(0, maxLen) : '';
+}
+
+function safePhotoDataUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  if (trimmed.startsWith('data:image/') && trimmed.length <= 1_600_000) {
+    return trimmed;
+  }
+  if (trimmed.startsWith('/')) {
+    return trimmed.slice(0, 300);
+  }
+  return undefined;
+}
+
+function hashAccountPassword(plain: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(plain, salt, 32).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function stripAccountPassword(acc: Record<string, unknown>): Record<string, unknown> {
+  const copy = {...acc};
+  delete copy.passwordHash;
+  copy.password = '';
+  return copy;
 }
 
 async function startServer() {
@@ -634,6 +702,307 @@ async function startServer() {
     };
     saveEnvelope(stateEnvelope);
     res.json({ok: true});
+  });
+
+  // Public write-only Member Registration (saves to privateData; never returns other members)
+  app.post('/api/registrations/member', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const fullName = safeText(body?.fullName, 120);
+    const regNumber = safeText(body?.regNumber, 60).toUpperCase();
+    const email = safeText(body?.email, 160).toLowerCase();
+    const phone = safeText(body?.phone, 40);
+    if (!fullName || !regNumber || !email || !email.includes('@') || !phone) {
+      res.status(400).json({ok: false, error: 'Missing required registration details.'});
+      return;
+    }
+
+    const existingDup = stateEnvelope.privateData.members.some(
+      (m) => String(m.regNumber ?? '').trim().toUpperCase() === regNumber
+    );
+    if (existingDup) {
+      res.status(409).json({
+        ok: false,
+        error: 'This student registration number is already registered.',
+      });
+      return;
+    }
+
+    const gender = body?.gender === 'Sister' ? 'Sister' : 'Brother';
+    const yearOfStudy = safeText(body?.yearOfStudy, 40) || 'Year 1';
+    const status = body?.status === 'Alumni' ? 'Alumni' : 'Pending';
+    const id = safeText(body?.id, 80) || `mem-${crypto.randomBytes(8).toString('hex')}`;
+    const joinedAt = safeText(body?.joinedAt, 20) || new Date().toISOString().slice(0, 10);
+
+    const record: Record<string, unknown> = {
+      id,
+      fullName,
+      regNumber,
+      email,
+      phone,
+      gender,
+      faculty: safeText(body?.faculty, 120) || 'Faculty of Science & Education',
+      program: safeText(body?.program, 140) || 'B.Sc. Education',
+      yearOfStudy,
+      yearOfEntry: safeText(body?.yearOfEntry, 10) || undefined,
+      graduationDate: safeText(body?.graduationDate, 20) || undefined,
+      residence: safeText(body?.residence, 140) || 'Nagongera Campus Hostel',
+      committee: safeText(body?.committee, 80) || "Da'wah & Mosque",
+      photoDataUrl: safePhotoDataUrl(body?.photoDataUrl),
+      status,
+      joinedAt,
+    };
+
+    const notif: Record<string, unknown> = {
+      id: `notif-${crypto.randomBytes(8).toString('hex')}`,
+      type: 'member_registration',
+      studentName: fullName,
+      regNumber,
+      email,
+      program: `${record.program} · ${yearOfStudy}`,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+
+    const nextUpdatedAt = Date.now();
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        updatedAt: nextUpdatedAt,
+        members: [record, ...stateEnvelope.privateData.members].slice(0, 2000),
+        adminNotifications: [notif, ...stateEnvelope.privateData.adminNotifications].slice(
+          0,
+          500
+        ),
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, id, status, updatedAt: nextUpdatedAt});
+  });
+
+  // Public write-only Student Account Registration (hashes password; also links Member record)
+  app.post('/api/registrations/account', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const fullName = safeText(body?.fullName, 120);
+    const regNumber = safeText(body?.regNumber, 60).toUpperCase();
+    const email = safeText(body?.email, 160).toLowerCase();
+    const phone = safeText(body?.phone, 40);
+    const rawPassword = typeof body?.password === 'string' ? body.password : '';
+    if (!fullName || !regNumber || !email || !email.includes('@') || !phone || rawPassword.length < 4) {
+      res.status(400).json({ok: false, error: 'Missing required account details.'});
+      return;
+    }
+
+    const dupAcc = stateEnvelope.privateData.accounts.some(
+      (a) =>
+        String(a.email ?? '').trim().toLowerCase() === email ||
+        String(a.regNumber ?? '').trim().toUpperCase() === regNumber
+    );
+    if (dupAcc) {
+      res.status(409).json({
+        ok: false,
+        error: 'An account with this email or registration number already exists.',
+      });
+      return;
+    }
+
+    const gender = body?.gender === 'Sister' ? 'Sister' : 'Brother';
+    const yearOfStudy = safeText(body?.yearOfStudy, 40) || 'Year 1';
+    const membershipStatus = body?.membershipStatus === 'Alumni' ? 'Alumni' : 'Active';
+    const id = safeText(body?.id, 80) || `acc-${crypto.randomBytes(8).toString('hex')}`;
+    const createdAt = safeText(body?.createdAt, 20) || new Date().toISOString().slice(0, 10);
+    const photoDataUrl = safePhotoDataUrl(body?.photoDataUrl);
+    const faculty = safeText(body?.faculty, 120) || 'Faculty of Science & Education';
+    const program = safeText(body?.program, 140) || 'B.Sc. Education';
+    const hostel = safeText(body?.hostel, 120) || undefined;
+    const placeOfResidence = safeText(body?.placeOfResidence, 160) || undefined;
+    const nextOfKin = safeText(body?.nextOfKin, 160) || undefined;
+    const graduationDate = safeText(body?.graduationDate, 20) || undefined;
+    const yearOfEntry = safeText(body?.yearOfEntry, 10) || undefined;
+
+    const accountRecord: Record<string, unknown> = {
+      id,
+      fullName,
+      regNumber,
+      email,
+      passwordHash: hashAccountPassword(rawPassword),
+      role: 'student',
+      isPrimaryAdmin: false,
+      photoDataUrl,
+      faculty,
+      program,
+      gender,
+      yearOfStudy,
+      yearOfEntry,
+      hostel,
+      placeOfResidence,
+      nextOfKin,
+      graduationDate,
+      membershipStatus,
+      profileEditCount: 0,
+      phone,
+      savedSurahs: [1],
+      savedReminders: [],
+      revisedSurahs: {},
+      createdAt,
+    };
+
+    const hasMember = stateEnvelope.privateData.members.some(
+      (m) =>
+        String(m.regNumber ?? '').trim().toUpperCase() === regNumber ||
+        String(m.email ?? '').trim().toLowerCase() === email
+    );
+
+    const nextMembers = hasMember
+      ? stateEnvelope.privateData.members
+      : [
+          {
+            id: `mem-${crypto.randomBytes(8).toString('hex')}`,
+            fullName,
+            regNumber,
+            email,
+            phone,
+            gender,
+            faculty,
+            program,
+            yearOfStudy,
+            yearOfEntry,
+            graduationDate,
+            residence: hostel || placeOfResidence || 'Nagongera Campus Hostel',
+            hostel,
+            placeOfResidence,
+            nextOfKin,
+            committee: 'General Membership',
+            photoDataUrl,
+            status: membershipStatus,
+            joinedAt: createdAt,
+          },
+          ...stateEnvelope.privateData.members,
+        ];
+
+    const notif: Record<string, unknown> = {
+      id: `notif-${crypto.randomBytes(8).toString('hex')}`,
+      type: 'account_created',
+      studentName: fullName,
+      regNumber,
+      email,
+      program: `${program} · ${yearOfStudy}`,
+      createdAt: new Date().toISOString(),
+      read: false,
+    };
+
+    const nextUpdatedAt = Date.now();
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        updatedAt: nextUpdatedAt,
+        members: nextMembers.slice(0, 2000),
+        accounts: [accountRecord, ...stateEnvelope.privateData.accounts].slice(0, 2000),
+        adminNotifications: [notif, ...stateEnvelope.privateData.adminNotifications].slice(
+          0,
+          500
+        ),
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, id, updatedAt: nextUpdatedAt});
+  });
+
+  // Grand Admin-ONLY read of server-stored member database, accounts (no passwords), and notifications
+  app.post('/api/admin/private-state', (req, res) => {
+    const body = req.body as {auth?: {email?: unknown; passcode?: unknown}};
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Not authorized. Grand Admin access required.'});
+      return;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      updatedAt: stateEnvelope.privateData.updatedAt,
+      members: stateEnvelope.privateData.members,
+      accounts: stateEnvelope.privateData.accounts.map(stripAccountPassword),
+      adminNotifications: stateEnvelope.privateData.adminNotifications,
+    });
+  });
+
+  // Grand Admin-ONLY sync for member/account approvals, edits, deletions, and notification reads
+  app.post('/api/admin/private-state/sync', (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+      members?: unknown;
+      accounts?: unknown;
+      adminNotifications?: unknown;
+    };
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Not authorized. Grand Admin access required.'});
+      return;
+    }
+
+    const existingHashById = new Map<string, string>();
+    const existingHashByEmail = new Map<string, string>();
+    for (const acc of stateEnvelope.privateData.accounts) {
+      if (typeof acc.passwordHash === 'string' && acc.passwordHash) {
+        if (typeof acc.id === 'string') existingHashById.set(acc.id, acc.passwordHash);
+        if (typeof acc.email === 'string') {
+          existingHashByEmail.set(acc.email.trim().toLowerCase(), acc.passwordHash);
+        }
+      }
+    }
+
+    const nextMembers = Array.isArray(body.members)
+      ? body.members
+          .filter((m): m is Record<string, unknown> => Boolean(m && typeof m === 'object'))
+          .slice(0, 2000)
+          .map((m) => ({
+            ...m,
+            photoDataUrl: safePhotoDataUrl(m.photoDataUrl),
+          }))
+      : stateEnvelope.privateData.members;
+
+    const nextAccounts = Array.isArray(body.accounts)
+      ? body.accounts
+          .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
+          .slice(0, 2000)
+          .map((a) => {
+            const copy: Record<string, unknown> = {...a};
+            const plain = typeof copy.password === 'string' ? copy.password : '';
+            delete copy.password;
+            const idStr = typeof copy.id === 'string' ? copy.id : '';
+            const emailStr = typeof copy.email === 'string' ? copy.email.trim().toLowerCase() : '';
+            const preservedHash =
+              existingHashById.get(idStr) || existingHashByEmail.get(emailStr);
+            if (preservedHash) {
+              copy.passwordHash = preservedHash;
+            } else if (plain) {
+              copy.passwordHash = hashAccountPassword(plain);
+            }
+            copy.photoDataUrl = safePhotoDataUrl(copy.photoDataUrl);
+            return copy;
+          })
+      : stateEnvelope.privateData.accounts;
+
+    const nextNotifs = Array.isArray(body.adminNotifications)
+      ? body.adminNotifications
+          .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
+          .slice(0, 500)
+      : stateEnvelope.privateData.adminNotifications;
+
+    const nextUpdatedAt = Date.now();
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        updatedAt: nextUpdatedAt,
+        members: nextMembers,
+        accounts: nextAccounts,
+        adminNotifications: nextNotifs,
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, updatedAt: nextUpdatedAt});
   });
 
   if (!IS_PROD) {

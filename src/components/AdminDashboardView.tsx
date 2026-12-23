@@ -186,6 +186,7 @@ interface AdminDashboardViewProps {
   onExportDonationsCsv: () => void;
   onImportJson: (raw: string) => {ok: boolean; error?: string};
   onResetDemo: () => void;
+  onSyncMembers?: () => Promise<{ok: boolean; message: string; addedMembers: number}>;
   onNavigateHome?: () => void;
   onNavigateAccount?: () => void;
 }
@@ -248,6 +249,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onExportDonationsCsv,
   onImportJson,
   onResetDemo,
+  onSyncMembers,
   onNavigateHome,
   onNavigateAccount,
 }) => {
@@ -1105,6 +1107,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   className="pl-8 pr-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
                 />
               </div>
+              {onSyncMembers && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setMemberActionFeedback('Syncing registrations from server...');
+                    const res = await onSyncMembers();
+                    setMemberActionFeedback(res.message);
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-[#14532D]/40 bg-emerald-50/70 hover:bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/40 text-[#14532D] dark:text-emerald-300 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Sync Members
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onExportMembersCsv}
