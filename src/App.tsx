@@ -345,6 +345,7 @@ export default function App() {
           db={store.db}
           currentUser={store.currentUser}
           adminSession={store.adminSession}
+          adminAuth={store.activeAdminAuth}
           isAdminAuthenticated={store.isAdminAuthenticated}
           onAdminSignIn={store.signInAdmin}
           onUpdatePrimaryAdminCredentials={store.updatePrimaryAdminCredentials}

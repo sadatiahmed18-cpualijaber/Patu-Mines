@@ -1,7 +1,9 @@
+import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
+import nodemailer from 'nodemailer';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HAS_DIST_BUILD = fs.existsSync(path.resolve(process.cwd(), 'dist', 'index.html'));
@@ -626,6 +628,265 @@ function validateSafeHttpsUrl(raw: string): string {
   }
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function stripHeaderLineBreaks(raw: string): string {
+  return raw.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function sanitizeEmailError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || 'Email send failed.');
+  return raw.replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+}
+
+interface EmailConfigStatus {
+  configured: boolean;
+  provider: 'gmail_smtp' | 'none';
+  recipientEmail: string;
+  fromAddress: string;
+}
+
+function getEmailConfigStatus(primaryAdminEmail: string): EmailConfigStatus {
+  const overrideRecipient = (process.env.BUMSA_NOTIFICATION_EMAIL || '').trim();
+  const recipientEmail =
+    overrideRecipient && overrideRecipient.includes('@')
+      ? overrideRecipient
+      : primaryAdminEmail.trim();
+
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
+  const configuredFrom = (process.env.EMAIL_FROM || '').trim();
+
+  if (smtpUser && smtpPass) {
+    return {
+      configured: true,
+      provider: 'gmail_smtp',
+      recipientEmail,
+      fromAddress: configuredFrom || `BUMSA Nagongera <${smtpUser}>`,
+    };
+  }
+
+  return {
+    configured: false,
+    provider: 'none',
+    recipientEmail,
+    fromAddress: configuredFrom,
+  };
+}
+
+interface EmailSendOutcome {
+  status: 'sent' | 'not_configured' | 'failed';
+  provider: 'gmail_smtp' | 'none';
+  recipientEmail: string;
+  sentAt?: string;
+  error?: string;
+}
+
+async function sendServerEmail(
+  input: {to: string; subject: string; text: string; html: string},
+  primaryAdminEmail: string
+): Promise<EmailSendOutcome> {
+  const cfg = getEmailConfigStatus(primaryAdminEmail);
+  if (!cfg.configured) {
+    return {
+      status: 'not_configured',
+      provider: 'none',
+      recipientEmail: cfg.recipientEmail,
+      error: 'Add SMTP_USER and SMTP_PASS (Gmail App Password) in Secrets to enable email alerts.',
+    };
+  }
+
+  const safeTo = stripHeaderLineBreaks(input.to || cfg.recipientEmail);
+  const safeSubject = stripHeaderLineBreaks(input.subject).slice(0, 180);
+
+  if (!safeTo || !safeTo.includes('@')) {
+    return {
+      status: 'failed',
+      provider: 'gmail_smtp',
+      recipientEmail: cfg.recipientEmail,
+      error: 'Invalid Grand Admin recipient email address.',
+    };
+  }
+
+  // Gmail SMTP via nodemailer (default smtp.gmail.com:465 SSL)
+  const smtpHost = (process.env.SMTP_HOST || 'smtp.gmail.com').trim();
+  const smtpPort = Number(process.env.SMTP_PORT || '465') || 465;
+  const smtpSecureEnv = (process.env.SMTP_SECURE || '').trim().toLowerCase();
+  const smtpSecure = smtpSecureEnv ? smtpSecureEnv === 'true' : smtpPort === 465;
+  const smtpUser = (process.env.SMTP_USER || '').trim();
+  const smtpPass = (process.env.SMTP_PASS || '').replace(/\s+/g, '');
+
+  try {
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      auth: {user: smtpUser, pass: smtpPass},
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 12000,
+    });
+    await transporter.sendMail({
+      from: cfg.fromAddress,
+      to: safeTo,
+      subject: safeSubject,
+      text: input.text,
+      html: input.html,
+    });
+    return {
+      status: 'sent',
+      provider: 'gmail_smtp',
+      recipientEmail: safeTo,
+      sentAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    return {
+      status: 'failed',
+      provider: 'gmail_smtp',
+      recipientEmail: safeTo,
+      error: sanitizeEmailError(err),
+    };
+  }
+}
+
+interface RegistrationEmailDetails {
+  notifId: string;
+  eventLabel: string;
+  fullName: string;
+  regNumber: string;
+  gender: string;
+  email: string;
+  phone: string;
+  faculty: string;
+  program: string;
+  yearOfStudy: string;
+  residence: string;
+  committee?: string;
+  nextOfKin?: string;
+  status: string;
+  registeredAt: string;
+}
+
+function buildRegistrationEmailContent(details: RegistrationEmailDetails): {
+  subject: string;
+  text: string;
+  html: string;
+} {
+  const safeAppUrl = validateSafeHttpsUrl(process.env.APP_URL || '');
+  const subject = `[BUMSA Nagongera] ${details.eventLabel}: ${details.fullName} (${details.regNumber})`;
+
+  const rows: Array<[string, string]> = [
+    ['Registration Type', details.eventLabel],
+    ['Full Name', details.fullName],
+    ['Reg. Number', details.regNumber],
+    ['Gender', details.gender],
+    ['Student Email', details.email],
+    ['Phone Number', details.phone],
+    ['Faculty', details.faculty],
+    ['Program', details.program],
+    ['Year of Study', details.yearOfStudy],
+    ['Residence / Hostel', details.residence],
+  ];
+  if (details.committee) rows.push(['Committee', details.committee]);
+  if (details.nextOfKin) rows.push(['Next of Kin', details.nextOfKin]);
+  rows.push(['Status', details.status]);
+  rows.push(['Recorded At', details.registeredAt]);
+
+  const textLines = [
+    'Assalamu Alaikum Grand Admin,',
+    '',
+    `A new student registration was just submitted on the BUMSA Nagongera Campus Portal.`,
+    '',
+    ...rows.map(([label, val]) => `${label}: ${val}`),
+    ...(safeAppUrl ? ['', `Open portal: ${safeAppUrl}`] : []),
+    '',
+    'Log in to Grand Admin -> Members DB to review and manage this record.',
+  ];
+
+  const htmlRows = rows
+    .map(
+      ([label, val]) => `
+        <tr>
+          <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#57534e;font-size:13px;font-weight:600;white-space:nowrap;">${escapeHtml(label)}</td>
+          <td style="padding:8px 12px;border-bottom:1px solid #e7e5e4;color:#1c1917;font-size:13px;">${escapeHtml(val)}</td>
+        </tr>`
+    )
+    .join('');
+
+  const html = `<!doctype html>
+<html>
+  <body style="margin:0;padding:24px;background:#faf8f4;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1c1917;">
+    <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e7e5e4;border-radius:14px;overflow:hidden;">
+      <div style="background:#14532d;color:#ffffff;padding:18px 22px;">
+        <div style="font-size:11px;letter-spacing:0.1em;text-transform:uppercase;color:#fde68a;font-weight:700;">BUMSA Nagongera Campus</div>
+        <h1 style="margin:6px 0 0;font-size:19px;font-weight:700;">${escapeHtml(details.eventLabel)}</h1>
+      </div>
+      <div style="padding:20px 22px;">
+        <p style="margin:0 0 14px;font-size:14px;line-height:1.5;color:#44403c;">
+          Assalamu Alaikum Grand Admin, a new student has just registered on the BUMSA Nagongera portal.
+        </p>
+        <table style="width:100%;border-collapse:collapse;border:1px solid #e7e5e4;border-radius:8px;overflow:hidden;">
+          ${htmlRows}
+        </table>
+        ${
+          safeAppUrl
+            ? `<div style="margin-top:18px;">
+                <a href="${escapeHtml(safeAppUrl)}" style="display:inline-block;background:#14532d;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;">Open BUMSA Portal</a>
+              </div>`
+            : ''
+        }
+        <p style="margin:16px 0 0;font-size:12px;color:#78716c;">
+          Sign in as Grand Admin and open Members DB to review or approve this student. Student passwords are never included in emails.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>`;
+
+  return {subject, text: textLines.join('\n'), html};
+}
+
+function dispatchRegistrationEmail(details: RegistrationEmailDetails): void {
+  const recipient = getEmailConfigStatus(stateEnvelope.adminConfig.primaryAdminEmail).recipientEmail;
+  const content = buildRegistrationEmailContent(details);
+  void sendServerEmail(
+    {to: recipient, subject: content.subject, text: content.text, html: content.html},
+    stateEnvelope.adminConfig.primaryAdminEmail
+  )
+    .then((outcome) => {
+      const updatedNotifs = stateEnvelope.privateData.adminNotifications.map((n) =>
+        n.id === details.notifId
+          ? {
+              ...n,
+              emailStatus: outcome.status,
+              emailRecipient: outcome.recipientEmail,
+              emailSentAt: outcome.sentAt,
+              emailError: outcome.status === 'sent' ? undefined : outcome.error,
+            }
+          : n
+      );
+      stateEnvelope = {
+        ...stateEnvelope,
+        privateData: {
+          ...stateEnvelope.privateData,
+          adminNotifications: updatedNotifs,
+          updatedAt: Date.now(),
+        },
+      };
+      saveEnvelope(stateEnvelope);
+    })
+    .catch(() => {
+      // Keep registration intact even if notification update fails
+    });
+}
+
 interface SistersCaller {
   role: 'grand_admin' | 'shekhat' | 'vice_shekhat' | 'sister';
   displayName: string;
@@ -961,15 +1222,20 @@ async function startServer() {
       joinedAt,
     };
 
+    const emailCfg = getEmailConfigStatus(stateEnvelope.adminConfig.primaryAdminEmail);
+    const notifId = `notif-${crypto.randomBytes(8).toString('hex')}`;
+    const createdAtIso = new Date().toISOString();
     const notif: Record<string, unknown> = {
-      id: `notif-${crypto.randomBytes(8).toString('hex')}`,
+      id: notifId,
       type: 'member_registration',
       studentName: fullName,
       regNumber,
       email,
       program: `${record.program} · ${yearOfStudy}`,
-      createdAt: new Date().toISOString(),
+      createdAt: createdAtIso,
       read: false,
+      emailStatus: emailCfg.configured ? undefined : 'not_configured',
+      emailRecipient: emailCfg.recipientEmail,
     };
 
     const nextUpdatedAt = Date.now();
@@ -986,8 +1252,34 @@ async function startServer() {
       },
     };
     saveEnvelope(stateEnvelope);
+
+    if (emailCfg.configured) {
+      dispatchRegistrationEmail({
+        notifId,
+        eventLabel: 'New Member Registration',
+        fullName,
+        regNumber,
+        gender,
+        email,
+        phone,
+        faculty: String(record.faculty),
+        program: String(record.program),
+        yearOfStudy,
+        residence: String(record.residence),
+        committee: String(record.committee),
+        status,
+        registeredAt: createdAtIso,
+      });
+    }
+
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ok: true, id, status, updatedAt: nextUpdatedAt});
+    res.json({
+      ok: true,
+      id,
+      status,
+      updatedAt: nextUpdatedAt,
+      emailStatus: emailCfg.configured ? 'queued' : 'not_configured',
+    });
   });
 
   // Public write-only Student Account Registration (hashes password; also links Member record)
@@ -1090,15 +1382,20 @@ async function startServer() {
           ...stateEnvelope.privateData.members,
         ];
 
+    const emailCfg = getEmailConfigStatus(stateEnvelope.adminConfig.primaryAdminEmail);
+    const notifId = `notif-${crypto.randomBytes(8).toString('hex')}`;
+    const createdAtIso = new Date().toISOString();
     const notif: Record<string, unknown> = {
-      id: `notif-${crypto.randomBytes(8).toString('hex')}`,
+      id: notifId,
       type: 'account_created',
       studentName: fullName,
       regNumber,
       email,
       program: `${program} · ${yearOfStudy}`,
-      createdAt: new Date().toISOString(),
+      createdAt: createdAtIso,
       read: false,
+      emailStatus: emailCfg.configured ? undefined : 'not_configured',
+      emailRecipient: emailCfg.recipientEmail,
     };
 
     const nextUpdatedAt = Date.now();
@@ -1116,8 +1413,34 @@ async function startServer() {
       },
     };
     saveEnvelope(stateEnvelope);
+
+    if (emailCfg.configured) {
+      dispatchRegistrationEmail({
+        notifId,
+        eventLabel: 'New Student Account Created',
+        fullName,
+        regNumber,
+        gender,
+        email,
+        phone,
+        faculty,
+        program,
+        yearOfStudy,
+        residence: hostel || placeOfResidence || 'Nagongera Campus Hostel',
+        committee: 'General Membership',
+        nextOfKin,
+        status: membershipStatus,
+        registeredAt: createdAtIso,
+      });
+    }
+
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ok: true, id, updatedAt: nextUpdatedAt});
+    res.json({
+      ok: true,
+      id,
+      updatedAt: nextUpdatedAt,
+      emailStatus: emailCfg.configured ? 'queued' : 'not_configured',
+    });
   });
 
   // Grand Admin-ONLY read of server-stored member database, accounts (no passwords), and notifications
@@ -1194,10 +1517,29 @@ async function startServer() {
           })
       : stateEnvelope.privateData.accounts;
 
+    const existingNotifMetaById = new Map<string, Record<string, unknown>>();
+    for (const n of stateEnvelope.privateData.adminNotifications) {
+      if (typeof n.id === 'string' && n.id) {
+        existingNotifMetaById.set(n.id, n);
+      }
+    }
+
     const nextNotifs = Array.isArray(body.adminNotifications)
       ? body.adminNotifications
           .filter((n): n is Record<string, unknown> => Boolean(n && typeof n === 'object'))
           .slice(0, 500)
+          .map((n) => {
+            const idStr = typeof n.id === 'string' ? n.id : '';
+            const prev = existingNotifMetaById.get(idStr);
+            if (!prev) return n;
+            return {
+              ...n,
+              emailStatus: n.emailStatus ?? prev.emailStatus,
+              emailSentAt: n.emailSentAt ?? prev.emailSentAt,
+              emailRecipient: n.emailRecipient ?? prev.emailRecipient,
+              emailError: n.emailError ?? prev.emailError,
+            };
+          })
       : stateEnvelope.privateData.adminNotifications;
 
     const nextUpdatedAt = Date.now();
@@ -1214,6 +1556,78 @@ async function startServer() {
     saveEnvelope(stateEnvelope);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ok: true, updatedAt: nextUpdatedAt});
+  });
+
+  // Grand Admin-ONLY email notification status & test endpoints (never exposes secrets)
+  app.post('/api/admin/email/status', (req, res) => {
+    const body = req.body as {auth?: {email?: unknown; passcode?: unknown}};
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Not authorized. Grand Admin access required.'});
+      return;
+    }
+
+    const cfg = getEmailConfigStatus(stateEnvelope.adminConfig.primaryAdminEmail);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      configured: cfg.configured,
+      provider: cfg.provider,
+      recipientEmail: cfg.recipientEmail,
+    });
+  });
+
+  app.post('/api/admin/email/test', async (req, res) => {
+    const body = req.body as {auth?: {email?: unknown; passcode?: unknown}};
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Not authorized. Grand Admin access required.'});
+      return;
+    }
+
+    const cfg = getEmailConfigStatus(stateEnvelope.adminConfig.primaryAdminEmail);
+    const content = buildRegistrationEmailContent({
+      notifId: 'test',
+      eventLabel: 'Test Registration Alert',
+      fullName: 'BUMSA Test Verification',
+      regNumber: 'BU/TEST/0001',
+      gender: 'Brother',
+      email: cfg.recipientEmail,
+      phone: '0754334215',
+      faculty: 'Faculty of Science & Education',
+      program: 'BUMSA Portal Verification',
+      yearOfStudy: 'Year 1',
+      residence: 'Nagongera Campus',
+      status: 'Active',
+      registeredAt: new Date().toISOString(),
+    });
+
+    const outcome = await sendServerEmail(
+      {
+        to: cfg.recipientEmail,
+        subject: '[BUMSA Nagongera] Test Email Notification',
+        text: content.text,
+        html: content.html,
+      },
+      stateEnvelope.adminConfig.primaryAdminEmail
+    );
+
+    res.setHeader('Cache-Control', 'no-store');
+    if (outcome.status === 'sent') {
+      res.json({
+        ok: true,
+        status: 'sent',
+        provider: outcome.provider,
+        recipientEmail: outcome.recipientEmail,
+        sentAt: outcome.sentAt,
+      });
+      return;
+    }
+    res.status(outcome.status === 'not_configured' ? 503 : 502).json({
+      ok: false,
+      status: outcome.status,
+      provider: outcome.provider,
+      recipientEmail: outcome.recipientEmail,
+      error: outcome.error,
+    });
   });
 
   // ===== PRIVATE SISTERS AFFAIRS ENDPOINTS (Grand Admin, Shekhat, Vice Shekhat, Registered Sisters ONLY) =====

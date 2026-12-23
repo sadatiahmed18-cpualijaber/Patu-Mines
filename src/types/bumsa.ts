@@ -220,6 +220,10 @@ export interface AdminNotification {
   program: string;
   createdAt: string;
   read: boolean;
+  emailStatus?: 'sent' | 'not_configured' | 'failed';
+  emailSentAt?: string;
+  emailRecipient?: string;
+  emailError?: string;
 }
 
 export interface EmailNotificationRecord {

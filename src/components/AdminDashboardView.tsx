@@ -75,6 +75,7 @@ interface AdminDashboardViewProps {
   db: BumsaDatabaseState;
   currentUser: StudentAccount | null;
   adminSession: AdminSessionInfo | null;
+  adminAuth?: {email: string; passcode: string} | null;
   isAdminAuthenticated: boolean;
   onAdminSignIn: (email: string, passcode: string) => {ok: boolean; error?: string};
   onUpdatePrimaryAdminCredentials: (input: {
@@ -205,6 +206,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   db,
   currentUser,
   adminSession,
+  adminAuth,
   isAdminAuthenticated,
   onAdminSignIn,
   onUpdatePrimaryAdminCredentials,
@@ -271,6 +273,107 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [confirmDeleteLeaderId, setConfirmDeleteLeaderId] = useState<string | null>(null);
   const [confirmDeleteAllLeaders, setConfirmDeleteAllLeaders] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [emailStatusInfo, setEmailStatusInfo] = useState<{
+    loading: boolean;
+    configured: boolean;
+    provider: 'gmail_smtp' | 'none';
+    recipientEmail: string;
+    error?: string;
+  }>({
+    loading: false,
+    configured: false,
+    provider: 'none',
+    recipientEmail: db.primaryAdminEmail,
+  });
+  const [testingEmail, setTestingEmail] = useState(false);
+  const [emailTestFeedback, setEmailTestFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isAdminAuthenticated || !adminSession?.isPrimaryAdmin || !adminAuth) return;
+    let cancelled = false;
+    setEmailStatusInfo((prev) => ({...prev, loading: true, error: undefined}));
+    fetch('/api/admin/email/status', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({auth: adminAuth}),
+    })
+      .then(async (res) => {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          configured?: boolean;
+          provider?: 'gmail_smtp' | 'none';
+          recipientEmail?: string;
+          error?: string;
+        };
+        if (cancelled) return;
+        if (res.ok && data.ok) {
+          setEmailStatusInfo({
+            loading: false,
+            configured: Boolean(data.configured),
+            provider: data.provider || 'none',
+            recipientEmail: data.recipientEmail || db.primaryAdminEmail,
+          });
+        } else {
+          setEmailStatusInfo((prev) => ({
+            ...prev,
+            loading: false,
+            error: data.error || 'Could not check email alert status.',
+          }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEmailStatusInfo((prev) => ({
+            ...prev,
+            loading: false,
+            error: 'Network error while checking email alert status.',
+          }));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminAuthenticated, adminSession?.isPrimaryAdmin, adminAuth, db.primaryAdminEmail]);
+
+  const handleSendTestEmail = async () => {
+    if (!adminAuth) return;
+    setTestingEmail(true);
+    setEmailTestFeedback(null);
+    try {
+      const res = await fetch('/api/admin/email/test', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({auth: adminAuth}),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        recipientEmail?: string;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setEmailTestFeedback({
+          ok: true,
+          message: `Test email sent to ${data.recipientEmail || emailStatusInfo.recipientEmail}.`,
+        });
+      } else {
+        setEmailTestFeedback({
+          ok: false,
+          message: data.error || 'Could not send test email.',
+        });
+      }
+    } catch {
+      setEmailTestFeedback({
+        ok: false,
+        message: 'Could not reach server to send test email.',
+      });
+    } finally {
+      setTestingEmail(false);
+    }
+  };
 
   // Admin Override Member Editor (3rd+ edit / Photo / Graduation Date / Full DB Fix)
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -805,6 +908,44 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </div>
 
+            {adminSession.isPrimaryAdmin && (
+              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400 shrink-0" />
+                    Grand Admin Email Alerts:{' '}
+                    <span className="font-mono-tabular">{emailStatusInfo.recipientEmail}</span>
+                  </p>
+                  <p className="text-[11px] text-stone-600 dark:text-zinc-300">
+                    {emailStatusInfo.loading
+                      ? 'Checking Gmail SMTP configuration...'
+                      : emailStatusInfo.configured
+                        ? 'Active via Gmail (SMTP) — automatic email sent on every member or student account registration.'
+                        : 'Awaiting Gmail SMTP setup: add SMTP_USER and SMTP_PASS (16-character Google App Password) in project Secrets.'}
+                  </p>
+                  {emailTestFeedback && (
+                    <p
+                      className={`text-[11px] font-semibold ${
+                        emailTestFeedback.ok
+                          ? 'text-[#14532D] dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {emailTestFeedback.message}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSendTestEmail()}
+                  disabled={testingEmail || !adminAuth}
+                  className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-white dark:hover:bg-zinc-800 disabled:opacity-50 shrink-0"
+                >
+                  {testingEmail ? 'Sending...' : 'Send Test Email'}
+                </button>
+              </div>
+            )}
+
             {db.adminNotifications.length === 0 ? (
               <p className="text-sm text-stone-500 dark:text-zinc-400 py-4">
                 No student registration alerts recorded yet.
@@ -867,8 +1008,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             : 'Submitted Membership Registration'}{' '}
                           · {notif.program} · {notif.email}
                         </p>
-                        <p className="text-[11px] font-mono-tabular text-stone-400">
-                          {notif.createdAt}
+                        <p className="text-[11px] font-mono-tabular text-stone-400 flex flex-wrap items-center gap-2">
+                          <span>{notif.createdAt}</span>
+                          {notif.emailStatus === 'sent' && (
+                            <span className="font-sans font-semibold text-[#14532D] dark:text-emerald-400">
+                              · Email sent
+                            </span>
+                          )}
+                          {notif.emailStatus === 'not_configured' && (
+                            <span className="font-sans font-semibold text-amber-700 dark:text-amber-300">
+                              · Email setup pending
+                            </span>
+                          )}
+                          {notif.emailStatus === 'failed' && (
+                            <span className="font-sans font-semibold text-red-700 dark:text-red-400">
+                              · Email failed
+                            </span>
+                          )}
                         </p>
                       </div>
                     </div>
