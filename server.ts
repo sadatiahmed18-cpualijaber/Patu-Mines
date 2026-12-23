@@ -150,7 +150,7 @@ function createDefaultSistersAffairs(): ServerSistersAffairs {
         message:
           'Assalamu Alaikum Warahmatullahi Wabarakatuh dear sisters. This private space is dedicated to Islamic sisters’ discussions, weekly halaqah updates, modesty mentorship, and sisterhood welfare. Only registered sisters, the Grand Admin, the Shekhat, and her Assistant can view this page and join our separate Sisters WhatsApp group.',
         category: 'Notice',
-        authorName: 'Nambeherwa Sharifah',
+        authorName: 'Nambehera Sharifah',
         authorRole: 'Shekhat',
         postedAt: new Date().toISOString().slice(0, 10),
       },
@@ -210,6 +210,14 @@ function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; change
       changed = true;
     }
 
+    const isNambeherwaSharifah =
+      id === 'ldr-2026-shekhat' ||
+      (nameLower.includes('nambeherwa') && nameLower.includes('sharifah'));
+    if (isNambeherwaSharifah && fullName.toLowerCase().includes('nambeherwa')) {
+      updated = {...updated, fullName: 'Nambehera Sharifah'};
+      changed = true;
+    }
+
     const termNorm = (typeof rec.term === 'string' ? rec.term : '')
       .trim()
       .toLowerCase()
@@ -247,6 +255,49 @@ function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; change
       updated = {
         ...updated,
         photoUrl: '/assets/leaders_2025/ssentumbwe_hamis.jpg',
+      };
+      changed = true;
+    }
+
+    const isMakiika2025 =
+      id === 'ldr-2025-6' ||
+      (nameLower.includes('makiika') &&
+        nameLower.includes('abdul') &&
+        termNorm === '2025/2026');
+    if (
+      isMakiika2025 &&
+      (updated.title !== 'Dawa Secretary' ||
+        updated.portfolio !== 'Dawa Secretary' ||
+        updated.fullName !== 'MAKIIKA Abdul Rahman')
+    ) {
+      updated = {
+        ...updated,
+        fullName: 'MAKIIKA Abdul Rahman',
+        title: 'Dawa Secretary',
+        portfolio: 'Dawa Secretary',
+        wing: 'Standing Committees',
+        mandate:
+          'Led campus Dawah circles, Halaqah sessions, Quran teaching, and Islamic outreach during the 2025/2026 term.',
+      };
+      changed = true;
+    }
+
+    const isAziz2025 =
+      id === 'ldr-2025-12' ||
+      (nameLower.includes('lubega') &&
+        nameLower.includes('aziz') &&
+        termNorm === '2025/2026');
+    if (
+      isAziz2025 &&
+      (updated.title !== 'Ass Dawa Secretary' || updated.portfolio !== 'Ass Dawa Secretary')
+    ) {
+      updated = {
+        ...updated,
+        title: 'Ass Dawa Secretary',
+        portfolio: 'Ass Dawa Secretary',
+        wing: 'Standing Committees',
+        mandate:
+          'Supported campus Dawah circles, Halaqah sessions, Quran teaching, and Islamic outreach alongside the Dawa Secretary during the 2025/2026 term.',
       };
       changed = true;
     }
@@ -515,7 +566,18 @@ function loadEnvelope(): PersistedEnvelope {
                         ? existingSisters.viceShekhatPasscode
                         : '',
                     posts: Array.isArray(existingSisters.posts)
-                      ? existingSisters.posts
+                      ? existingSisters.posts.map((p) => {
+                          if (
+                            p &&
+                            typeof p === 'object' &&
+                            typeof p.authorName === 'string' &&
+                            p.authorName.trim().toLowerCase() === 'nambeherwa sharifah'
+                          ) {
+                            mutated = true;
+                            return {...p, authorName: 'Nambehera Sharifah'};
+                          }
+                          return p;
+                        })
                       : defaults.posts,
                     updatedAt:
                       typeof existingSisters.updatedAt === 'number'

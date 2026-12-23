@@ -98,6 +98,14 @@ function normalizeLeaderCorrections(list: LeaderProfile[]): {
       changed = true;
     }
 
+    const isNambeherwaSharifah =
+      leader.id === 'ldr-2026-shekhat' ||
+      (nameLower.includes('nambeherwa') && nameLower.includes('sharifah'));
+    if (isNambeherwaSharifah && next.fullName.toLowerCase().includes('nambeherwa')) {
+      next = {...next, fullName: 'Nambehera Sharifah'};
+      changed = true;
+    }
+
     const isWasswa2025 =
       leader.id === 'ldr-2025-11' ||
       (nameLower.includes('wasswa') &&
@@ -131,6 +139,49 @@ function normalizeLeaderCorrections(list: LeaderProfile[]): {
       next = {
         ...next,
         photoUrl: '/assets/leaders_2025/ssentumbwe_hamis.jpg',
+      };
+      changed = true;
+    }
+
+    const isMakiika2025 =
+      leader.id === 'ldr-2025-6' ||
+      (nameLower.includes('makiika') &&
+        nameLower.includes('abdul') &&
+        normalizeTermKey(leader.term) === '2025/2026');
+    if (
+      isMakiika2025 &&
+      (next.title !== 'Dawa Secretary' ||
+        next.portfolio !== 'Dawa Secretary' ||
+        next.fullName !== 'MAKIIKA Abdul Rahman')
+    ) {
+      next = {
+        ...next,
+        fullName: 'MAKIIKA Abdul Rahman',
+        title: 'Dawa Secretary',
+        portfolio: 'Dawa Secretary',
+        wing: 'Standing Committees',
+        mandate:
+          'Led campus Dawah circles, Halaqah sessions, Quran teaching, and Islamic outreach during the 2025/2026 term.',
+      };
+      changed = true;
+    }
+
+    const isAziz2025 =
+      leader.id === 'ldr-2025-12' ||
+      (nameLower.includes('lubega') &&
+        nameLower.includes('aziz') &&
+        normalizeTermKey(leader.term) === '2025/2026');
+    if (
+      isAziz2025 &&
+      (next.title !== 'Ass Dawa Secretary' || next.portfolio !== 'Ass Dawa Secretary')
+    ) {
+      next = {
+        ...next,
+        title: 'Ass Dawa Secretary',
+        portfolio: 'Ass Dawa Secretary',
+        wing: 'Standing Committees',
+        mandate:
+          'Supported campus Dawah circles, Halaqah sessions, Quran teaching, and Islamic outreach alongside the Dawa Secretary during the 2025/2026 term.',
       };
       changed = true;
     }

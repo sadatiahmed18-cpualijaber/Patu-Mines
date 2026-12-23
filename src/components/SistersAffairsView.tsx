@@ -454,7 +454,7 @@ export const SistersAffairsView: React.FC<SistersAffairsViewProps> = ({
   const LeadershipCards = () => (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
       {[
-        {leader: shekhatLeader, role: 'Shekhat', fallbackName: 'Nambeherwa Sharifah'},
+        {leader: shekhatLeader, role: 'Shekhat', fallbackName: 'Nambehera Sharifah'},
         {leader: viceShekhatLeader, role: 'Assistant Shekhat', fallbackName: 'Nantabo Aisha'},
       ].map(({leader, role, fallbackName}) => (
         <div
@@ -922,7 +922,7 @@ export const SistersAffairsView: React.FC<SistersAffairsViewProps> = ({
               <form onSubmit={handleSaveLeaderConfig} className="space-y-3">
                 <div className="space-y-1.5">
                   <label className="block text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
-                    Shekhat Email ({shekhatLeader?.fullName || 'Nambeherwa Sharifah'})
+                    Shekhat Email ({shekhatLeader?.fullName || 'Nambehera Sharifah'})
                   </label>
                   <input
                     type="email"

@@ -240,6 +240,7 @@ export default function App() {
       {activeSection === 'overview' && (
         <DashboardOverview
           db={store.db}
+          isAdminAuthenticated={store.isAdminAuthenticated}
           onNavigate={setActiveSection}
           onForceSync={store.forceSyncNow}
         />

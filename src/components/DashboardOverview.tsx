@@ -37,22 +37,89 @@ import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallCo
 
 interface DashboardOverviewProps {
   db: BumsaDatabaseState;
+  isAdminAuthenticated?: boolean;
   onNavigate: (section: NavSection) => void;
   onForceSync?: () => Promise<{ok: boolean; updated: boolean; message: string}>;
 }
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   db,
+  isAdminAuthenticated = false,
   onNavigate,
   onForceSync,
 }) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [isSistersLeaderVerified, setIsSistersLeaderVerified] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 30000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (isAdminAuthenticated) {
+      setIsSistersLeaderVerified(true);
+      return;
+    }
+    let cancelled = false;
+    let savedLeaderAuth: {email: string; passcode: string} | null = null;
+    try {
+      const raw = sessionStorage.getItem('bumsa_sisters_leader_session_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as {email?: unknown; passcode?: unknown};
+        if (
+          typeof parsed?.email === 'string' &&
+          parsed.email.includes('@') &&
+          typeof parsed?.passcode === 'string' &&
+          /^\d{5}$/.test(parsed.passcode)
+        ) {
+          savedLeaderAuth = {
+            email: parsed.email.trim().toLowerCase(),
+            passcode: parsed.passcode,
+          };
+        }
+      }
+    } catch {
+      savedLeaderAuth = null;
+    }
+
+    if (!savedLeaderAuth) {
+      setIsSistersLeaderVerified(false);
+      return;
+    }
+
+    fetch('/api/sisters/access', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sistersLeaderAuth: savedLeaderAuth}),
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setIsSistersLeaderVerified(false);
+          return;
+        }
+        const data = (await res.json()) as {ok?: boolean; role?: string};
+        setIsSistersLeaderVerified(
+          Boolean(
+            data.ok &&
+              (data.role === 'grand_admin' ||
+                data.role === 'shekhat' ||
+                data.role === 'vice_shekhat')
+          )
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setIsSistersLeaderVerified(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdminAuthenticated]);
+
+  const canViewSistersDescription = isAdminAuthenticated || isSistersLeaderVerified;
 
   const prayers = calculatePrayerTimes(now);
   const nextPrayer = getNextPrayer(prayers, now);
@@ -338,18 +405,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           <h2 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
             Sisters Affairs &amp; Private WhatsApp Group
           </h2>
-          <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
-            Dedicated space led by the Shekhat and her Assistant for Muslim sisters to discuss
-            Islamic sisters&apos; affairs, halaqahs, and welfare with their own separate WhatsApp
-            group. Accessible only to registered sisters, the Grand Admin, the Shekhat, and her
-            Vice.
-          </p>
+          {canViewSistersDescription && (
+            <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+              Dedicated space led by the Shekhat and her Assistant for Muslim sisters to discuss
+              Islamic sisters&apos; affairs, halaqahs, and welfare with their own separate WhatsApp
+              group. Accessible only to registered sisters, the Grand Admin, the Shekhat, and her
+              Vice.
+            </p>
+          )}
         </div>
 
-        <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-stretch sm:items-center gap-4 shrink-0">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-stretch sm:items-center gap-4 min-w-0">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
             {[
-              {leader: shekhatLeader, role: 'Shekhat', fallback: 'Nambeherwa Sharifah'},
+              {leader: shekhatLeader, role: 'Shekhat', fallback: 'Nambehera Sharifah'},
               {leader: viceShekhatLeader, role: 'Ass. Shekhat', fallback: 'Nantabo Aisha'},
             ].map(({leader, role, fallback}) => (
               <div key={role} className="flex items-center gap-2.5">
