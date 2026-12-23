@@ -96,6 +96,226 @@
   animation: bumsa-splash-rise 480ms ease-out 900ms forwards;
 }
 
+@keyframes bumsa-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-bumsa-orbit {
+  animation: bumsa-orbit 10s linear infinite;
+}
+
+.animate-bumsa-dot-pulse {
+  animation: bumsa-splash-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes bumsa-ring-expand {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes bumsa-boot-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-bumsa-ring {
+  animation: bumsa-ring-expand 2.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-bumsa-progress {
+  transform-origin: left center;
+  animation: bumsa-boot-progress 9.6s linear forwards;
+}
+
+/* Infinix-style kinetic motion sequence */
+@keyframes bumsa-infinix-logo {
+  0% {
+    opacity: 0;
+    transform: scale(0.48) translateY(16px);
+    filter: blur(10px);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.03) translateY(0);
+    filter: blur(0px);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.1) translateY(0);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.28) translateY(-6px);
+    filter: blur(8px);
+  }
+}
+
+@keyframes bumsa-infinix-slide {
+  0% {
+    opacity: 0;
+    transform: translateX(48px) scale(0.9);
+    filter: blur(10px);
+  }
+  18% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0px);
+  }
+  80% {
+    opacity: 1;
+    transform: translateX(0) scale(1.07);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-52px) scale(1.16);
+    filter: blur(8px);
+  }
+}
+
+@keyframes bumsa-infinix-welcome {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) translateY(20px);
+    filter: blur(10px);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.02) translateY(0);
+    filter: blur(0px);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(1.09) translateY(0);
+    filter: blur(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.22) translateY(-6px);
+    filter: blur(6px);
+  }
+}
+
+@keyframes bumsa-sheen-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-24deg);
+  }
+  45%, 100% {
+    transform: translateX(220%) skewX(-24deg);
+  }
+}
+
+@keyframes bumsa-text-shimmer {
+  0% {
+    background-position: -200% center;
+  }
+  100% {
+    background-position: 200% center;
+  }
+}
+
+@keyframes bumsa-flare-line {
+  0% {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  30% {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+  80% {
+    transform: scaleX(1.08);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleX(1.3);
+    opacity: 0;
+  }
+}
+
+@keyframes bumsa-streak-left {
+  0% {
+    transform: translateX(110vw);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.55;
+  }
+  80% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(-110vw);
+    opacity: 0;
+  }
+}
+
+@keyframes bumsa-streak-right {
+  0% {
+    transform: translateX(-110vw);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.5;
+  }
+  80% {
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateX(110vw);
+    opacity: 0;
+  }
+}
+
+.animate-infinix-logo {
+  animation: bumsa-infinix-logo 3400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-infinix-slide {
+  animation: bumsa-infinix-slide 3400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-infinix-welcome {
+  animation: bumsa-infinix-welcome 3200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bumsa-sheen {
+  animation: bumsa-sheen-sweep 2.1s ease-in-out 0.35s infinite;
+}
+
+.animate-bumsa-shimmer {
+  background-size: 220% auto;
+  animation: bumsa-text-shimmer 2.8s linear infinite;
+}
+
+.animate-bumsa-flare {
+  animation: bumsa-flare-line 3200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-bumsa-streak-left {
+  animation: bumsa-streak-left 3.6s linear infinite;
+}
+
+.animate-bumsa-streak-right {
+  animation: bumsa-streak-right 4.1s linear 0.6s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
