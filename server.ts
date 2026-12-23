@@ -75,7 +75,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
   return {
     publicState: {
       initialized: false,
-      version: 23,
+      version: 24,
       updatedAt: 0,
       currentLeadershipTerm: '2026 / 2027',
       leaders: [],
@@ -89,8 +89,8 @@ function createDefaultEnvelope(): PersistedEnvelope {
       customAboutPages: [],
     },
     adminConfig: {
-      primaryAdminEmail: process.env.BUMSA_ADMIN_EMAIL || 'sadatiahmed18@gmail.com',
-      adminPasscode: process.env.BUMSA_ADMIN_PASSCODE || '42007',
+      primaryAdminEmail: process.env.BUMSA_ADMIN_EMAIL || 'bategasadati10@gmail.com',
+      adminPasscode: process.env.BUMSA_ADMIN_PASSCODE || '20071',
       delegatedAdmins: [],
     },
   };
@@ -368,8 +368,23 @@ function loadEnvelope(): PersistedEnvelope {
           envelope.publicState.liveFeed = normContactFeed.liveFeed;
           mutated = true;
         }
+        if (
+          !process.env.BUMSA_ADMIN_EMAIL &&
+          typeof envelope.adminConfig.primaryAdminEmail === 'string' &&
+          envelope.adminConfig.primaryAdminEmail.trim().toLowerCase() === 'sadatiahmed18@gmail.com'
+        ) {
+          envelope.adminConfig.primaryAdminEmail = 'bategasadati10@gmail.com';
+          mutated = true;
+        }
+        if (
+          Array.isArray(envelope.adminConfig.delegatedAdmins) &&
+          envelope.adminConfig.delegatedAdmins.length > 0
+        ) {
+          envelope.adminConfig.delegatedAdmins = [];
+          mutated = true;
+        }
         if (mutated) {
-          envelope.publicState.version = Math.max(envelope.publicState.version || 0, 18);
+          envelope.publicState.version = Math.max(envelope.publicState.version || 0, 24);
           envelope.publicState.updatedAt = Date.now();
         }
         return envelope;
@@ -412,15 +427,9 @@ function isAuthorizedAdmin(
   const passcode = auth.passcode.trim();
   if (!email || !/^\d{5}$/.test(passcode)) return false;
 
-  if (
+  return (
     email === config.primaryAdminEmail.trim().toLowerCase() &&
     passcode === config.adminPasscode
-  ) {
-    return true;
-  }
-
-  return config.delegatedAdmins.some(
-    (d) => d.email.trim().toLowerCase() === email && d.passcode === passcode
   );
 }
 
@@ -614,24 +623,13 @@ async function startServer() {
       typeof body.nextPasscode === 'string' && /^\d{5}$/.test(body.nextPasscode.trim())
         ? body.nextPasscode.trim()
         : stateEnvelope.adminConfig.adminPasscode;
-    const nextDelegates = Array.isArray(body.delegatedAdmins)
-      ? body.delegatedAdmins
-          .filter(
-            (d): d is {email: string; passcode: string} =>
-              typeof d?.email === 'string' &&
-              d.email.includes('@') &&
-              typeof d?.passcode === 'string' &&
-              /^\d{5}$/.test(d.passcode.trim())
-          )
-          .map((d) => ({email: d.email.trim().toLowerCase(), passcode: d.passcode.trim()}))
-      : stateEnvelope.adminConfig.delegatedAdmins;
 
     stateEnvelope = {
       ...stateEnvelope,
       adminConfig: {
         primaryAdminEmail: nextEmail,
         adminPasscode: nextPasscode,
-        delegatedAdmins: nextDelegates,
+        delegatedAdmins: [],
       },
     };
     saveEnvelope(stateEnvelope);

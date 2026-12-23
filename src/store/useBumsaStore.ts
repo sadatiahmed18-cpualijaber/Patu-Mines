@@ -47,9 +47,9 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
-const CURRENT_SCHEMA_VERSION = 23;
+const CURRENT_SCHEMA_VERSION = 24;
 const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
-const DEFAULT_PRIMARY_ADMIN_EMAIL = 'sadatiahmed18@gmail.com';
+const DEFAULT_PRIMARY_ADMIN_EMAIL = 'bategasadati10@gmail.com';
 const DEFAULT_PRIMARY_ADMIN_NAME = 'Ahmed Sadati';
 const DEFAULT_LEADERSHIP_TERM = '2026 / 2027';
 
@@ -645,6 +645,7 @@ function loadDatabase(): BumsaDatabaseState {
     const needsV21 = storedVersion < 21;
     const needsV22 = storedVersion < 22;
     const needsV23 = storedVersion < 23;
+    const needsV24 = storedVersion < 24;
 
     const rawAccounts = Array.isArray(parsed.accounts) ? parsed.accounts : defaults.accounts;
     const rawMembers = Array.isArray(parsed.members) ? parsed.members : defaults.members;
@@ -669,20 +670,45 @@ function loadDatabase(): BumsaDatabaseState {
 
     const migratedAccountsBase = needsV3 ? migrateAccountsToV3(rawAccounts) : rawAccounts;
     const migratedMembersBase = needsV3 ? migrateMembersToV3(rawMembers) : rawMembers;
-    const migratedAccounts = needsV6
-      ? migratedAccountsBase.map((acc) =>
-          acc.email.trim().toLowerCase() === 'bategasadati10@gmail.com'
-            ? {...acc, email: DEFAULT_PRIMARY_ADMIN_EMAIL}
-            : acc
-        )
+    let foundGrandAdminAccount = false;
+    const migratedAccounts = needsV24
+      ? migratedAccountsBase.map((acc) => {
+          const emailLower = acc.email.trim().toLowerCase();
+          const isGrandAdmin =
+            acc.isPrimaryAdmin ||
+            acc.id === 'acc-student-1' ||
+            emailLower === DEFAULT_PRIMARY_ADMIN_EMAIL ||
+            emailLower === 'sadatiahmed18@gmail.com';
+          if (isGrandAdmin && !foundGrandAdminAccount) {
+            foundGrandAdminAccount = true;
+            return {
+              ...acc,
+              email: DEFAULT_PRIMARY_ADMIN_EMAIL,
+              role: 'admin' as const,
+              isPrimaryAdmin: true,
+            };
+          }
+          return {
+            ...acc,
+            role: 'student' as const,
+            isPrimaryAdmin: false,
+          };
+        })
       : migratedAccountsBase;
-    const migratedMembers = needsV6
-      ? migratedMembersBase.map((m) =>
-          m.email.trim().toLowerCase() === 'bategasadati10@gmail.com'
-            ? {...m, email: DEFAULT_PRIMARY_ADMIN_EMAIL}
-            : m
-        )
-      : migratedMembersBase;
+    if (needsV24 && !foundGrandAdminAccount) {
+      const ownerSeed = INITIAL_ACCOUNTS.find((a) => a.email === DEFAULT_PRIMARY_ADMIN_EMAIL);
+      if (ownerSeed) {
+        migratedAccounts.unshift({...ownerSeed, role: 'admin', isPrimaryAdmin: true});
+      }
+    }
+    const migratedMembers =
+      needsV24 || needsV6
+        ? migratedMembersBase.map((m) =>
+            m.email.trim().toLowerCase() === 'sadatiahmed18@gmail.com'
+              ? {...m, email: DEFAULT_PRIMARY_ADMIN_EMAIL}
+              : m
+          )
+        : migratedMembersBase;
     const migratedEvents = needsV3 ? migrateEventsToV3(rawEvents) : rawEvents;
     const migratedGroups = needsV3 ? migrateWhatsappGroupsToV3(rawGroups) : rawGroups;
     const renamedLeaders = needsV3
@@ -797,19 +823,14 @@ function loadDatabase(): BumsaDatabaseState {
         ? parsed.primaryAdminEmail.trim().toLowerCase()
         : (primaryAccountFallback?.email ?? DEFAULT_PRIMARY_ADMIN_EMAIL);
     const primaryAdminEmail =
-      needsV6 && rawPrimaryEmail === 'bategasadati10@gmail.com'
+      needsV24 || rawPrimaryEmail === 'sadatiahmed18@gmail.com'
         ? DEFAULT_PRIMARY_ADMIN_EMAIL
         : rawPrimaryEmail;
     const primaryAdminName =
       typeof parsed.primaryAdminName === 'string' && parsed.primaryAdminName.trim()
         ? parsed.primaryAdminName.trim()
         : (primaryAccountFallback?.fullName ?? DEFAULT_PRIMARY_ADMIN_NAME);
-    const delegatedAdmins: DelegatedAdminRecord[] = Array.isArray(parsed.delegatedAdmins)
-      ? parsed.delegatedAdmins.filter(
-          (d): d is DelegatedAdminRecord =>
-            Boolean(d && typeof d.email === 'string' && /^\d{5}$/.test(String(d.passcode ?? '')))
-        )
-      : [];
+    const delegatedAdmins: DelegatedAdminRecord[] = [];
 
     const effectiveTerm =
       typeof parsed.currentLeadershipTerm === 'string' && parsed.currentLeadershipTerm.trim()
@@ -882,13 +903,14 @@ function loadSession(): SessionState {
     const adminSession =
       parsed.adminSession &&
       typeof parsed.adminSession === 'object' &&
+      parsed.adminSession.isPrimaryAdmin === true &&
       typeof parsed.adminSession.email === 'string'
         ? {
             ...parsed.adminSession,
             email:
-              parsed.adminSession.email.trim().toLowerCase() === 'bategasadati10@gmail.com'
+              parsed.adminSession.email.trim().toLowerCase() === 'sadatiahmed18@gmail.com'
                 ? DEFAULT_PRIMARY_ADMIN_EMAIL
-                : parsed.adminSession.email,
+                : parsed.adminSession.email.trim().toLowerCase(),
           }
         : null;
     return {
@@ -1028,23 +1050,14 @@ export function useBumsaStore() {
   const adminActorName = adminSession?.fullName ?? 'Admin';
 
   const activeAdminAuth = useMemo(() => {
-    if (!adminSession) return null;
-    if (adminSession.isPrimaryAdmin) {
-      return {
-        email: db.primaryAdminEmail.trim().toLowerCase(),
-        passcode: db.adminPasscode,
-      };
-    }
-    const delegate = db.delegatedAdmins.find(
-      (d) => d.email.trim().toLowerCase() === adminSession.email.trim().toLowerCase()
-    );
-    return delegate
-      ? {
-          email: delegate.email.trim().toLowerCase(),
-          passcode: delegate.passcode,
-        }
-      : null;
-  }, [adminSession, db.primaryAdminEmail, db.adminPasscode, db.delegatedAdmins]);
+    if (!adminSession || !adminSession.isPrimaryAdmin) return null;
+    const primaryEmail = db.primaryAdminEmail.trim().toLowerCase();
+    if (adminSession.email.trim().toLowerCase() !== primaryEmail) return null;
+    return {
+      email: primaryEmail,
+      passcode: db.adminPasscode,
+    };
+  }, [adminSession, db.primaryAdminEmail, db.adminPasscode]);
 
   const publicStateSnapshot = useMemo(() => extractPublicState(db), [db]);
   const publicFingerprint = useMemo(
@@ -2048,16 +2061,16 @@ export function useBumsaStore() {
     setSession((prev) => ({...prev, currentUserId: null}));
   }, []);
 
-  // Separated Admin Authentication: ONLY Admin Email + 5-Digit Passcode required
+  // Sole Grand Admin Authentication: ONLY Grand Admin Email + 5-Digit Passcode
   const signInAdmin = useCallback(
     (email: string, passcode: string): {ok: boolean; error?: string} => {
       const cleanEmail = email.trim().toLowerCase();
       const cleanCode = passcode.trim();
       if (!cleanEmail || !cleanEmail.includes('@')) {
-        return {ok: false, error: 'Enter your authorized Admin email address.'};
+        return {ok: false, error: 'Enter the Grand Admin email address.'};
       }
       if (!/^\d{5}$/.test(cleanCode)) {
-        return {ok: false, error: 'Enter your exact 5-digit Admin passcode.'};
+        return {ok: false, error: 'Enter the exact 5-digit Grand Admin passcode.'};
       }
 
       if (
@@ -2073,42 +2086,20 @@ export function useBumsaStore() {
         setSession((prev) => ({...prev, adminSession: nextAdminSession}));
         setDb((prev) => ({
           ...prev,
+          delegatedAdmins: [],
           auditLogs: appendLog(
             prev,
             nextAdminSession.fullName,
-            'Admin Signed In',
-            'Primary Admin Console'
+            'Grand Admin Signed In',
+            'Grand Admin Dashboard'
           ),
         }));
         return {ok: true};
       }
 
-      const delegate = db.delegatedAdmins.find(
-        (d) => d.email.trim().toLowerCase() === cleanEmail && d.passcode === cleanCode
-      );
-      if (delegate) {
-        const nextAdminSession: AdminSessionInfo = {
-          email: delegate.email.trim().toLowerCase(),
-          fullName: delegate.fullName,
-          isPrimaryAdmin: false,
-          loggedInAt: formatEatTimestamp(),
-        };
-        setSession((prev) => ({...prev, adminSession: nextAdminSession}));
-        setDb((prev) => ({
-          ...prev,
-          auditLogs: appendLog(
-            prev,
-            delegate.fullName,
-            'Delegated Admin Signed In',
-            delegate.email
-          ),
-        }));
-        return {ok: true};
-      }
-
-      return {ok: false, error: 'Invalid Admin email or 5-digit passcode.'};
+      return {ok: false, error: 'Not authorized. Only the Grand Admin can access this area.'};
     },
-    [db.primaryAdminEmail, db.primaryAdminName, db.adminPasscode, db.delegatedAdmins, appendLog]
+    [db.primaryAdminEmail, db.primaryAdminName, db.adminPasscode, appendLog]
   );
 
   // Signs out ONLY the Admin Console, keeping any Student portal account untouched
@@ -2149,10 +2140,11 @@ export function useBumsaStore() {
         ...prev,
         primaryAdminEmail: cleanEmail,
         adminPasscode: cleanPasscode || prev.adminPasscode,
+        delegatedAdmins: [],
         auditLogs: appendLog(
           prev,
           adminSession.fullName,
-          'Updated Primary Admin Email & Passcode',
+          'Updated Grand Admin Email & Passcode',
           'Confidential Admin Credentials'
         ),
       }));
@@ -2170,21 +2162,18 @@ export function useBumsaStore() {
             auth: {email: prevPrimaryEmail, passcode: prevPasscode},
             nextPrimaryEmail: cleanEmail,
             nextPasscode: cleanPasscode || prevPasscode,
-            delegatedAdmins: db.delegatedAdmins.map((d) => ({
-              email: d.email,
-              passcode: d.passcode,
-            })),
+            delegatedAdmins: [],
           }),
         }).catch(() => {});
       }
 
       return {ok: true};
     },
-    [adminSession, db.primaryAdminEmail, db.adminPasscode, db.delegatedAdmins, appendLog]
+    [adminSession, db.primaryAdminEmail, db.adminPasscode, appendLog]
   );
 
   const promoteStudentToAdmin = useCallback(
-    (input: {
+    (_input: {
       fullName: string;
       email: string;
       regNumber?: string;
@@ -2194,129 +2183,12 @@ export function useBumsaStore() {
       leaderTitle?: string;
       customPasscode?: string;
     }): {ok: boolean; error?: string; record?: DelegatedAdminRecord} => {
-      if (!adminSession?.isPrimaryAdmin) {
-        return {ok: false, error: 'Only the Primary Admin can appoint Admins and issue passcodes.'};
-      }
-      const cleanEmail = input.email.trim().toLowerCase();
-      if (!cleanEmail || !cleanEmail.includes('@')) {
-        return {ok: false, error: 'Enter a valid email address for Admin login.'};
-      }
-      if (cleanEmail === db.primaryAdminEmail.trim().toLowerCase()) {
-        return {ok: false, error: 'This email already belongs to the Primary Admin.'};
-      }
-      const customCode = input.customPasscode?.trim() ?? '';
-      if (customCode && !/^\d{5}$/.test(customCode)) {
-        return {ok: false, error: 'Passcode must be exactly 5 numeric digits.'};
-      }
-
-      const issuedPasscode =
-        customCode || String(Math.floor(10000 + Math.random() * 90000));
-
-      const existing = db.delegatedAdmins.find(
-        (d) =>
-          d.email.trim().toLowerCase() === cleanEmail ||
-          (input.leaderId && d.leaderId === input.leaderId)
-      );
-
-      const record: DelegatedAdminRecord = existing
-        ? {
-            ...existing,
-            fullName: input.fullName.trim(),
-            email: cleanEmail,
-            regNumber: input.regNumber?.trim().toUpperCase() || existing.regNumber,
-            memberId: input.memberId || existing.memberId,
-            accountId: input.accountId || existing.accountId,
-            leaderId: input.leaderId || existing.leaderId,
-            leaderTitle: input.leaderTitle || existing.leaderTitle,
-            passcode: issuedPasscode,
-            assignedAt: formatEatTimestamp(),
-            assignedBy: adminSession.fullName,
-          }
-        : {
-            id: makeId('adm'),
-            fullName: input.fullName.trim(),
-            regNumber: input.regNumber?.trim().toUpperCase(),
-            email: cleanEmail,
-            passcode: issuedPasscode,
-            memberId: input.memberId,
-            accountId: input.accountId,
-            leaderId: input.leaderId,
-            leaderTitle: input.leaderTitle,
-            assignedAt: formatEatTimestamp(),
-            assignedBy: adminSession.fullName,
-          };
-
-      const roleLabel = input.leaderTitle ? ` (${input.leaderTitle})` : '';
-      const adminInviteEmail: EmailNotificationRecord = {
-        id: makeId('email'),
-        recipientEmail: cleanEmail,
-        recipientName: record.fullName,
-        subject: `BUMSA Nagongera Admin Appointment & 5-Digit Passcode — ${record.fullName}`,
-        body: [
-          `Assalamu Alaikum Warahmatullahi Wabarakatuh ${record.fullName},`,
-          '',
-          `You have been appointed as a Delegated Association Admin${roleLabel} for BUMSA Nagongera Campus by ${adminSession.fullName}.`,
-          '',
-          `Admin Login Email: ${cleanEmail}`,
-          `5-Digit Admin Passcode: ${issuedPasscode}`,
-          `Issued At: ${record.assignedAt}`,
-          '',
-          'To open the Admin Dashboard, tap Admin Login and enter ONLY your Admin Email and 5-digit Passcode above.',
-          'Please keep this 5-digit passcode confidential.',
-        ].join('\n'),
-        sentAt: record.assignedAt,
+      return {
+        ok: false,
+        error: 'Delegated admin accounts are disabled. Only the Grand Admin has admin access.',
       };
-
-      const nextDelegates = existing
-        ? db.delegatedAdmins.map((d) => (d.id === existing.id ? record : d))
-        : [record, ...db.delegatedAdmins];
-
-      setDb((prev) => ({
-        ...prev,
-        delegatedAdmins: existing
-          ? prev.delegatedAdmins.map((d) => (d.id === existing.id ? record : d))
-          : [record, ...prev.delegatedAdmins],
-        accounts: prev.accounts.map((acc) =>
-          acc.email.trim().toLowerCase() === cleanEmail ? {...acc, role: 'admin'} : acc
-        ),
-        leaders: input.leaderId
-          ? prev.leaders.map((l) =>
-              l.id === input.leaderId ? {...l, email: l.email?.trim() || cleanEmail} : l
-            )
-          : prev.leaders,
-        emailNotifications: [adminInviteEmail, ...prev.emailNotifications].slice(0, 100),
-        auditLogs: appendLog(
-          prev,
-          adminSession.fullName,
-          existing
-            ? 'Updated Delegated Admin Passcode'
-            : input.leaderId
-              ? 'Appointed Executive Member as Admin'
-              : 'Appointed Student as Admin',
-          `${record.fullName}${roleLabel} (${cleanEmail})`
-        ),
-      }));
-
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        void fetch('/api/admin/credentials', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({
-            auth: {
-              email: db.primaryAdminEmail.trim().toLowerCase(),
-              passcode: db.adminPasscode,
-            },
-            delegatedAdmins: nextDelegates.map((d) => ({
-              email: d.email,
-              passcode: d.passcode,
-            })),
-          }),
-        }).catch(() => {});
-      }
-
-      return {ok: true, record};
     },
-    [adminSession, db.primaryAdminEmail, db.adminPasscode, db.delegatedAdmins, appendLog]
+    []
   );
 
   const regenerateDelegatedAdminPasscode = useCallback(
@@ -3582,14 +3454,16 @@ export function useBumsaStore() {
               ? parsed.primaryAdminName.trim()
               : defaults.primaryAdminName,
           primaryAdminEmail:
-            typeof parsed.primaryAdminEmail === 'string' && parsed.primaryAdminEmail.includes('@')
+            typeof parsed.primaryAdminEmail === 'string' &&
+            parsed.primaryAdminEmail.includes('@') &&
+            parsed.primaryAdminEmail.trim().toLowerCase() !== 'sadatiahmed18@gmail.com'
               ? parsed.primaryAdminEmail.trim().toLowerCase()
               : defaults.primaryAdminEmail,
           adminPasscode:
             typeof parsed.adminPasscode === 'string' && /^\d{5}$/.test(parsed.adminPasscode)
               ? parsed.adminPasscode
               : defaults.adminPasscode,
-          delegatedAdmins: Array.isArray(parsed.delegatedAdmins) ? parsed.delegatedAdmins : [],
+          delegatedAdmins: [],
           members: parsed.members,
           events: Array.isArray(parsed.events) ? parsed.events : defaults.events,
           donations: parsed.donations,

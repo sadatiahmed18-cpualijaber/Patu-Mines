@@ -252,10 +252,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onNavigateAccount,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
-  const [adminEmailInput, setAdminEmailInput] = useState('');
+  const [adminEmailInput, setAdminEmailInput] = useState(() =>
+    currentUser &&
+    currentUser.email.trim().toLowerCase() === db.primaryAdminEmail.trim().toLowerCase()
+      ? currentUser.email
+      : ''
+  );
   const [adminPasscodeInput, setAdminPasscodeInput] = useState('');
   const [gateError, setGateError] = useState('');
-  const [showAdminVerificationForm, setShowAdminVerificationForm] = useState(false);
   const [importStatus, setImportStatus] = useState('');
   const [memberSearch, setMemberSearch] = useState('');
   const [confirmDeleteMemberId, setConfirmDeleteMemberId] = useState<string | null>(null);
@@ -472,76 +476,40 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   );
   const [brandingFeedback, setBrandingFeedback] = useState('');
 
-  // Direct Single-Step Admin Gate: show Not Authorized to non-admins while keeping Admin verification reachable
-  if (!isAdminAuthenticated || !adminSession) {
+  // Simplified Single-Screen Grand Admin Login Gate
+  if (!isAdminAuthenticated || !adminSession || !adminSession.isPrimaryAdmin) {
     const normalizedUserEmail = currentUser?.email?.trim().toLowerCase() ?? '';
-    const isRecognizedAdminAccount = Boolean(
+    const isNonAdminStudentSignedIn = Boolean(
       currentUser &&
-        (currentUser.isPrimaryAdmin ||
-          currentUser.role === 'admin' ||
-          (normalizedUserEmail &&
-            normalizedUserEmail === db.primaryAdminEmail.trim().toLowerCase()) ||
-          db.delegatedAdmins.some(
-            (d) => d.email.trim().toLowerCase() === normalizedUserEmail
-          ))
+        normalizedUserEmail &&
+        normalizedUserEmail !== db.primaryAdminEmail.trim().toLowerCase()
     );
 
-    if (!isRecognizedAdminAccount && !showAdminVerificationForm) {
-      return (
-        <div className="max-w-md mx-auto bg-white dark:bg-[#121916] border border-red-200 dark:border-red-900/50 rounded-2xl p-8 text-center space-y-5">
-          <div className="w-12 h-12 rounded-2xl bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center mx-auto">
-            <ShieldAlert className="w-6 h-6" />
-          </div>
-          <div className="space-y-2">
-            <h1 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
-              Not Authorized
-            </h1>
-            <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
-              You are not authorized to access the Admin Dashboard or Members Database. This area
-              is restricted to authorized BUMSA administrators only.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
-            {onNavigateHome && (
-              <button
-                type="button"
-                onClick={onNavigateHome}
-                className="w-full sm:w-auto px-5 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
-              >
-                Back to Campus Hub
-              </button>
-            )}
-          </div>
-          <div className="pt-3 border-t border-stone-200 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={() => {
-                setGateError('');
-                setShowAdminVerificationForm(true);
-              }}
-              className="text-xs font-medium text-stone-500 hover:text-[#14532D] dark:text-zinc-400 dark:hover:text-emerald-400 underline-offset-2 hover:underline transition-colors"
-            >
-              Administrator? Verify Admin Access
-            </button>
-          </div>
-        </div>
-      );
-    }
-
     return (
-      <div className="max-w-lg mx-auto bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 space-y-6">
-        <div className="space-y-2">
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-400 flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5" />
+      <div className="max-w-md mx-auto bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7 sm:p-8 space-y-5 shadow-sm">
+        <div className="text-center space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-400 flex items-center justify-center mx-auto">
+            <ShieldCheck className="w-6 h-6" />
           </div>
           <h1 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
-            Admin-Only Sign In
+            Grand Admin Login
           </h1>
-          <p className="text-sm text-stone-600 dark:text-zinc-300">
-            Authorized administrators only. Enter your Admin email and 5-digit passcode to access
-            the Admin Dashboard and Members Database.
+          <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+            Authorized Grand Admin only. Anyone else is not authorized to view the dashboard or
+            Members Database.
           </p>
         </div>
+
+        {isNonAdminStudentSignedIn && currentUser && (
+          <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 dark:bg-red-950/40 dark:border-red-900/60 text-xs text-red-700 dark:text-red-300 flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <span className="font-semibold">Not Authorized:</span> Your student account (
+              {currentUser.email}) cannot open the Admin Dashboard. Only the Grand Admin can sign
+              in below.
+            </p>
+          </div>
+        )}
 
         <form
           onSubmit={(e) => {
@@ -550,20 +518,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             const res = onAdminSignIn(adminEmailInput, adminPasscodeInput);
             if (!res.ok) {
               setGateError(
-                res.error
-                  ? `Not authorized. ${res.error}`
-                  : 'Not authorized. Invalid Admin email or 5-digit passcode.'
+                res.error || 'Not authorized. Only the Grand Admin can access this area.'
               );
             } else {
               setAdminPasscodeInput('');
-              setShowAdminVerificationForm(false);
             }
           }}
           className="space-y-4"
         >
           <div>
-            <label className="block text-xs font-medium text-stone-700 dark:text-zinc-300 mb-1">
-              Admin Email Address
+            <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">
+              Grand Admin Email
             </label>
             <input
               type="email"
@@ -571,13 +536,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               autoComplete="email"
               value={adminEmailInput}
               onChange={(e) => setAdminEmailInput(e.target.value)}
-              placeholder="Enter authorized Admin email"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm text-stone-950 dark:text-white"
+              placeholder="Enter Grand Admin email"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm text-stone-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#14532D]"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-stone-700 dark:text-zinc-300 mb-1">
-              5-Digit Admin Passcode
+            <label className="block text-xs font-semibold text-stone-700 dark:text-zinc-300 mb-1.5">
+              5-Digit Passcode
             </label>
             <input
               type="password"
@@ -589,32 +554,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 setAdminPasscodeInput(e.target.value.replace(/\D/g, '').slice(0, 5))
               }
               placeholder="•••••"
-              className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-base tracking-[0.35em] font-mono-tabular text-stone-950 dark:text-white"
+              className="w-full px-3.5 py-2.5 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-base tracking-[0.35em] font-mono-tabular text-stone-950 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#14532D]"
             />
           </div>
           {gateError && (
-            <p className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/60 text-xs">
+            <p className="p-3 rounded-lg bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-900/60 text-xs font-medium">
               {gateError}
             </p>
           )}
-          <div className="flex flex-col gap-2">
+          <div className="space-y-2.5 pt-1">
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
+              className="w-full py-3 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold transition-colors"
             >
-              Verify &amp; Open Admin Dashboard
+              Open Admin Dashboard
             </button>
-            {!isRecognizedAdminAccount && (
+            {onNavigateHome && (
               <button
                 type="button"
-                onClick={() => {
-                  setGateError('');
-                  setAdminPasscodeInput('');
-                  setShowAdminVerificationForm(false);
-                }}
-                className="w-full py-2 px-4 rounded-lg border border-stone-200 dark:border-zinc-700 text-xs font-medium text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800 transition-colors"
+                onClick={onNavigateHome}
+                className="w-full py-2.5 px-4 rounded-lg border border-stone-200 dark:border-zinc-700 text-xs font-medium text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800 transition-colors"
               >
-                Cancel
+                Back to Campus Hub
               </button>
             )}
           </div>
@@ -717,9 +678,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             BUMSA Admin Dashboard
           </h1>
           <p className="text-sm text-stone-600 dark:text-zinc-300 mt-1">
-            Signed in as {adminSession.fullName} (
-            {adminSession.isPrimaryAdmin ? 'Primary Admin' : 'Delegated Admin'}) · Separate Admin
-            Session
+            Signed in as {adminSession.fullName} (Grand Admin) · Full Access
           </p>
         </div>
 
@@ -758,7 +717,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             ['livefeed', `Live Feed & WhatsApp (${db.liveFeed.length})`],
             ['events', `Events (${db.events.length})`],
             ['communications', 'Notices & Reminders'],
-            ['leadership', 'Admins & Leadership'],
+            ['leadership', 'Leadership'],
             ['branding', 'All Images, Logo & Constitution'],
           ] as [AdminTab, string][]
         ).map(([tabId, label]) => (
@@ -986,13 +945,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </div>
 
                   <p className="text-xs text-stone-500 dark:text-zinc-400">
-                    Only visible to you as Primary Admin ({adminSession.fullName}). Admin login uses
-                    ONLY your Admin Email and 5-digit passcode — changeable here anytime.
+                    Only visible to you as Grand Admin ({adminSession.fullName}). Your login uses
+                    only your Grand Admin email and 5-digit passcode — changeable here anytime.
                   </p>
 
                   <div className="p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800 space-y-1.5 text-xs">
                     <div className="flex justify-between gap-2">
-                      <span className="text-stone-500 dark:text-zinc-400">Admin Email:</span>
+                      <span className="text-stone-500 dark:text-zinc-400">Grand Admin Email:</span>
                       <span className="font-mono-tabular font-semibold text-stone-950 dark:text-white">
                         {showAdminCreds ? db.primaryAdminEmail : '••••••••••••••••'}
                       </span>
@@ -1016,20 +975,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       if (!res.ok) {
                         setCredMsg(res.error ?? 'Failed to update admin credentials.');
                       } else {
-                        setCredMsg('Private Primary Admin email & 5-digit passcode updated.');
+                        setCredMsg('Grand Admin email & 5-digit passcode updated.');
                         setCredPasscode('');
                       }
                     }}
                     className="space-y-2.5 pt-2 border-t border-stone-200 dark:border-zinc-800"
                   >
                     <p className="text-xs font-semibold text-stone-700 dark:text-zinc-300">
-                      Change Admin Email &amp; 5-Digit Passcode
+                      Change Grand Admin Email &amp; 5-Digit Passcode
                     </p>
                     <input
                       type="email"
                       value={credEmail || db.primaryAdminEmail}
                       onChange={(e) => setCredEmail(e.target.value)}
-                      placeholder="Primary Admin Email"
+                      placeholder="Grand Admin Email"
                       className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
                     />
                     <input
@@ -1047,7 +1006,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       type="submit"
                       className="w-full py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold"
                     >
-                      Save Admin Email &amp; Passcode
+                      Save Grand Admin Email &amp; Passcode
                     </button>
                     {credMsg && (
                       <p className="text-xs font-medium text-[#14532D] dark:text-emerald-400">
@@ -1057,15 +1016,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </form>
                 </div>
               ) : (
-                <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-2">
-                  <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-                    Delegated Admin Session
+                <div className="bg-white dark:bg-[#121916] border border-red-200 dark:border-red-900/50 rounded-2xl p-6 space-y-2">
+                  <h2 className="font-display text-lg font-semibold text-red-700 dark:text-red-400 flex items-center gap-2">
+                    <Lock className="w-4 h-4" />
+                    Not Authorized
                   </h2>
                   <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
-                    You have delegated Admin access to manage campus operations. Primary Admin
-                    credentials and 5-digit passcode controls remain restricted to the Primary
-                    Admin ({db.primaryAdminName}).
+                    Only the Grand Admin can access these controls.
                   </p>
                 </div>
               )}
@@ -1360,34 +1317,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       </td>
                       <td className="py-3 text-right">
                         <div className="inline-flex items-center gap-1">
-                          {adminSession.isPrimaryAdmin && !isPrimaryMember && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (delegateRec) {
-                                  setLatestIssuedDelegate(delegateRec);
-                                  return;
-                                }
-                                const res = onPromoteStudentToAdmin({
-                                  fullName: m.fullName,
-                                  email: m.email,
-                                  regNumber: m.regNumber,
-                                  memberId: m.id,
-                                });
-                                if (res.ok && res.record) {
-                                  setLatestIssuedDelegate(res.record);
-                                }
-                              }}
-                              className={`px-2 py-1 rounded-md border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap ${
-                                delegateRec
-                                  ? 'border-emerald-300 bg-emerald-50 text-[#14532D] dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300'
-                                  : 'border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800'
-                              }`}
-                            >
-                              <UserPlus className="w-3 h-3" />
-                              {delegateRec ? 'View Code' : 'Make Admin'}
-                            </button>
-                          )}
                           <button
                             type="button"
                             onClick={() => {
@@ -3064,72 +2993,6 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           </div>
 
                           <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-                            {adminSession.isPrimaryAdmin && (() => {
-                              const leaderEmailLower = (l.email || '').trim().toLowerCase();
-                              const execDelegate = db.delegatedAdmins.find(
-                                (d) =>
-                                  d.leaderId === l.id ||
-                                  (leaderEmailLower &&
-                                    d.email.trim().toLowerCase() === leaderEmailLower)
-                              );
-                              if (execDelegate) {
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      onRevokeDelegatedAdmin(execDelegate.id);
-                                      setDelegateFeedback(`Revoked Admin access for ${l.fullName}.`);
-                                    }}
-                                    className="px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/60 border border-[#14532D]/40 text-[#14532D] dark:text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-red-50 hover:text-red-700 hover:border-red-300"
-                                    title="Click to revoke Admin access"
-                                  >
-                                    <ShieldCheck className="w-3 h-3" />
-                                    Admin (Revoke)
-                                  </button>
-                                );
-                              }
-                              return (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (l.email && l.email.includes('@')) {
-                                      const res = onPromoteStudentToAdmin({
-                                        fullName: l.fullName,
-                                        email: l.email,
-                                        regNumber: l.regNumber,
-                                        leaderId: l.id,
-                                        leaderTitle: l.title,
-                                      });
-                                      if (res.ok && res.record) {
-                                        setLatestIssuedDelegate(res.record);
-                                        setRevealedDelegateIds((prev) => ({
-                                          ...prev,
-                                          [res.record!.id]: true,
-                                        }));
-                                        setDelegateFeedback(
-                                          `Made ${l.fullName} (${l.title}) an Admin with passcode ${res.record.passcode}.`
-                                        );
-                                        setLdrMsg(
-                                          `Appointed ${l.fullName} as Admin — Passcode: ${res.record.passcode} (Email: ${res.record.email}).`
-                                        );
-                                      } else {
-                                        setLdrMsg(res.error ?? 'Could not make executive Admin.');
-                                      }
-                                    } else {
-                                      setInlineExecPromoteId(
-                                        inlineExecPromoteId === l.id ? null : l.id
-                                      );
-                                      setInlineExecEmail(l.email || '');
-                                      setInlineExecCode('');
-                                    }
-                                  }}
-                                  className="px-2.5 py-1 rounded bg-[#14532D] hover:bg-[#0F4022] text-white text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap"
-                                >
-                                  <UserPlus className="w-3 h-3" />
-                                  Make Admin
-                                </button>
-                              );
-                            })()}
                             <button
                               type="button"
                               onClick={() => {
@@ -3945,359 +3808,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </button>
             </form>
 
-            {/* Appoint Any Executive Member or Registered Student as Admin — STRICTLY PRIMARY ADMIN ONLY */}
-            {adminSession.isPrimaryAdmin && (
-              <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
-                <div>
-                  <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
-                    <UserPlus className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-                    Make Any Executive Member or Student an Admin
-                  </h2>
-                  <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-                    Private Primary Admin control — hidden from all other admins and members.
-                    Select an executive member or student to grant Admin access with a confidential
-                    5-digit passcode.
-                  </p>
-                </div>
-
-                <div className="space-y-4">
-                  <div className="inline-flex rounded-lg border border-stone-200 dark:border-zinc-700 p-0.5 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setDelegateSourceMode('executive')}
-                      className={`px-3 py-1.5 rounded-md transition-colors ${
-                        delegateSourceMode === 'executive'
-                          ? 'bg-[#14532D] text-white'
-                          : 'text-stone-600 dark:text-zinc-300 hover:text-stone-900'
-                      }`}
-                    >
-                      Executive Members ({db.leaders.length})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDelegateSourceMode('student')}
-                      className={`px-3 py-1.5 rounded-md transition-colors ${
-                        delegateSourceMode === 'student'
-                          ? 'bg-[#14532D] text-white'
-                          : 'text-stone-600 dark:text-zinc-300 hover:text-stone-900'
-                      }`}
-                    >
-                      Registered Students ({registeredStudentsPool.length})
-                    </button>
-                  </div>
-
-                  {delegateSourceMode === 'executive' ? (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setDelegateFeedback('');
-                        const selectedLeader =
-                          db.leaders.find((ldr) => ldr.id === delegateLeaderId) ?? db.leaders[0];
-                        if (!selectedLeader) {
-                          setDelegateFeedback('No executive members available to appoint.');
-                          return;
-                        }
-                        const emailToUse = (
-                          delegateExecEmail.trim() ||
-                          selectedLeader.email ||
-                          ''
-                        ).trim();
-                        if (!emailToUse || !emailToUse.includes('@')) {
-                          setDelegateFeedback(
-                            `Enter a valid email address for ${selectedLeader.fullName} so they can log in as Admin.`
-                          );
-                          return;
-                        }
-                        const res = onPromoteStudentToAdmin({
-                          fullName: selectedLeader.fullName,
-                          email: emailToUse,
-                          regNumber: selectedLeader.regNumber,
-                          leaderId: selectedLeader.id,
-                          leaderTitle: selectedLeader.title,
-                          customPasscode: delegateCustomCode.trim() || undefined,
-                        });
-                        if (!res.ok) {
-                          setDelegateFeedback(res.error ?? 'Could not appoint executive.');
-                          return;
-                        }
-                        if (res.record) {
-                          setLatestIssuedDelegate(res.record);
-                          setRevealedDelegateIds((prev) => ({
-                            ...prev,
-                            [res.record!.id]: true,
-                          }));
-                          setDelegateFeedback(
-                            `Appointed ${res.record.fullName} (${selectedLeader.title}) as Admin.`
-                          );
-                        }
-                        setDelegateCustomCode('');
-                        setDelegateExecEmail('');
-                      }}
-                      className="space-y-2.5 p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800"
-                    >
-                      <label className="block text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
-                        Choose Executive Member ({db.leaders.length})
-                      </label>
-                      <select
-                        value={delegateLeaderId || db.leaders[0]?.id || ''}
-                        onChange={(e) => {
-                          const nextId = e.target.value;
-                          setDelegateLeaderId(nextId);
-                          const found = db.leaders.find((ldr) => ldr.id === nextId);
-                          setDelegateExecEmail(found?.email || '');
-                        }}
-                        className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
-                      >
-                        {db.leaders.map((ldr) => (
-                          <option key={ldr.id} value={ldr.id}>
-                            {ldr.fullName} — {ldr.title} ({ldr.term})
-                          </option>
-                        ))}
-                      </select>
-                      <input
-                        type="email"
-                        required
-                        value={
-                          delegateExecEmail ||
-                          db.leaders.find((ldr) => ldr.id === (delegateLeaderId || db.leaders[0]?.id))
-                            ?.email ||
-                          ''
-                        }
-                        onChange={(e) => setDelegateExecEmail(e.target.value)}
-                        placeholder="Executive email for Admin Login (e.g. name@gmail.com)"
-                        className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
-                      />
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={5}
-                          value={delegateCustomCode}
-                          onChange={(e) =>
-                            setDelegateCustomCode(e.target.value.replace(/\D/g, '').slice(0, 5))
-                          }
-                          placeholder="Custom 5 digits (optional)"
-                          className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono-tabular tracking-widest"
-                        />
-                        <button
-                          type="submit"
-                          disabled={db.leaders.length === 0}
-                          className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-40 text-white text-xs font-semibold"
-                        >
-                          Make Executive Admin
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        setDelegateFeedback('');
-                        const selected =
-                          registeredStudentsPool.find((s) => s.key === delegateTargetKey) ??
-                          registeredStudentsPool[0];
-                        if (!selected) {
-                          setDelegateFeedback('No registered students available to appoint.');
-                          return;
-                        }
-                        const res = onPromoteStudentToAdmin({
-                          fullName: selected.fullName,
-                          email: selected.email,
-                          regNumber: selected.regNumber,
-                          memberId: selected.memberId,
-                          accountId: selected.accountId,
-                          customPasscode: delegateCustomCode.trim() || undefined,
-                        });
-                        if (!res.ok) {
-                          setDelegateFeedback(res.error ?? 'Could not appoint Admin.');
-                          return;
-                        }
-                        if (res.record) {
-                          setLatestIssuedDelegate(res.record);
-                          setRevealedDelegateIds((prev) => ({
-                            ...prev,
-                            [res.record!.id]: true,
-                          }));
-                          setDelegateFeedback(
-                            `Appointed ${res.record.fullName} as Admin with 5-digit passcode.`
-                          );
-                        }
-                        setDelegateCustomCode('');
-                      }}
-                      className="space-y-2.5 p-3.5 rounded-xl bg-[#FAF8F4] dark:bg-zinc-900 border border-stone-200 dark:border-zinc-800"
-                    >
-                      <label className="block text-[11px] font-semibold text-stone-700 dark:text-zinc-300">
-                        Choose Registered Student ({registeredStudentsPool.length})
-                      </label>
-                      <select
-                        value={delegateTargetKey || registeredStudentsPool[0]?.key || ''}
-                        onChange={(e) => setDelegateTargetKey(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs"
-                      >
-                        {registeredStudentsPool.map((st) => (
-                          <option key={st.key} value={st.key}>
-                            {st.fullName} · {st.regNumber} ({st.email})
-                          </option>
-                        ))}
-                      </select>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          maxLength={5}
-                          value={delegateCustomCode}
-                          onChange={(e) =>
-                            setDelegateCustomCode(e.target.value.replace(/\D/g, '').slice(0, 5))
-                          }
-                          placeholder="Custom 5 digits (optional)"
-                          className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 text-xs font-mono-tabular tracking-widest"
-                        />
-                        <button
-                          type="submit"
-                          disabled={registeredStudentsPool.length === 0}
-                          className="px-3 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-40 text-white text-xs font-semibold"
-                        >
-                          Make Admin &amp; Issue Passcode
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {delegateFeedback && (
-                    <p className="text-xs font-medium text-[#14532D] dark:text-emerald-400">
-                      {delegateFeedback}
-                    </p>
-                  )}
-
-                  {latestIssuedDelegate && (
-                    <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 space-y-2 text-xs">
-                      <p className="font-semibold text-[#14532D] dark:text-emerald-300">
-                        Share These Login Details with {latestIssuedDelegate.fullName}
-                        {latestIssuedDelegate.leaderTitle
-                          ? ` (${latestIssuedDelegate.leaderTitle})`
-                          : ''}
-                        :
-                      </p>
-                      <div className="space-y-1 font-mono-tabular">
-                        <p>Email: {latestIssuedDelegate.email}</p>
-                        <p className="font-bold text-[#14532D] dark:text-emerald-300">
-                          5-Digit Passcode: {latestIssuedDelegate.passcode}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            copyPasscodeToClipboard(
-                              latestIssuedDelegate.id,
-                              latestIssuedDelegate.passcode
-                            )
-                          }
-                          className="px-2.5 py-1 rounded bg-[#14532D] text-white font-semibold inline-flex items-center gap-1"
-                        >
-                          <Copy className="w-3 h-3" />
-                          {copiedDelegateId === latestIssuedDelegate.id ? 'Copied' : 'Copy Code'}
-                        </button>
-                        <a
-                          href={`mailto:${encodeURIComponent(latestIssuedDelegate.email)}?subject=${encodeURIComponent('BUMSA Nagongera Admin Access & 5-Digit Passcode')}&body=${encodeURIComponent(`Assalamu Alaikum ${latestIssuedDelegate.fullName},\n\nYou have been appointed as a BUMSA Nagongera Admin.\n\nAdmin Email: ${latestIssuedDelegate.email}\n5-Digit Passcode: ${latestIssuedDelegate.passcode}\n\nOpen the portal, tap Admin Login, and enter your email and 5-digit passcode.`)}`}
-                          className="px-2.5 py-1 rounded border border-[#14532D] text-[#14532D] dark:text-emerald-300 font-semibold inline-flex items-center gap-1"
-                        >
-                          <Mail className="w-3 h-3" />
-                          Email Passcode
-                        </a>
-                      </div>
-                    </div>
-                  )}
-
-                  {db.delegatedAdmins.length === 0 ? (
-                    <p className="text-xs text-stone-500 dark:text-zinc-400">
-                      No delegated admins appointed yet. You remain the sole Admin until you promote
-                      an executive member or student above.
-                    </p>
-                  ) : (
-                    <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-                      {db.delegatedAdmins.map((del) => {
-                        const isShown = Boolean(revealedDelegateIds[del.id]);
-                        return (
-                          <div key={del.id} className="py-3 space-y-2 text-xs">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="font-semibold text-stone-900 dark:text-white truncate">
-                                  {del.fullName}
-                                  {del.leaderTitle ? ` · ${del.leaderTitle}` : ''}
-                                </p>
-                                <p className="text-stone-500 truncate">
-                                  {del.email}
-                                  {del.regNumber ? ` · ${del.regNumber}` : ''}
-                                </p>
-                              </div>
-                              <span className="font-mono-tabular font-semibold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 shrink-0">
-                                {isShown ? del.passcode : '•••••'}
-                              </span>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setRevealedDelegateIds((prev) => ({
-                                    ...prev,
-                                    [del.id]: !isShown,
-                                  }))
-                                }
-                                className="px-2 py-1 rounded border border-stone-300 dark:border-zinc-700 font-semibold inline-flex items-center gap-1 hover:bg-stone-50 dark:hover:bg-zinc-800"
-                              >
-                                {isShown ? (
-                                  <>
-                                    <EyeOff className="w-3 h-3" />
-                                    Hide
-                                  </>
-                                ) : (
-                                  <>
-                                    <Eye className="w-3 h-3" />
-                                    View Code
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => copyPasscodeToClipboard(del.id, del.passcode)}
-                                className="px-2 py-1 rounded border border-stone-300 dark:border-zinc-700 font-semibold inline-flex items-center gap-1 hover:bg-stone-50 dark:hover:bg-zinc-800"
-                              >
-                                <Copy className="w-3 h-3" />
-                                {copiedDelegateId === del.id ? 'Copied' : 'Copy'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const res = onRegenerateDelegatedPasscode(del.id);
-                                  if (res.ok && res.passcode) {
-                                    setRevealedDelegateIds((prev) => ({...prev, [del.id]: true}));
-                                    setDelegateFeedback(
-                                      `Issued new 5-digit passcode ${res.passcode} for ${del.fullName}.`
-                                    );
-                                  }
-                                }}
-                                className="px-2 py-1 rounded border border-stone-300 dark:border-zinc-700 font-semibold inline-flex items-center gap-1 hover:bg-stone-50 dark:hover:bg-zinc-800"
-                              >
-                                <RefreshCw className="w-3 h-3" />
-                                New Code
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onRevokeDelegatedAdmin(del.id)}
-                                className="px-2 py-1 rounded border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 font-semibold hover:bg-red-50 dark:hover:bg-red-950/40"
-                              >
-                                Revoke
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {/* Sole Grand Admin Notice */}
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-2">
+              <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
+                Grand Admin Access Only
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 leading-relaxed">
+                {db.primaryAdminEmail} is the only administrator account with access to the
+                Admin Dashboard and Members Database. Delegated admin accounts are disabled.
+              </p>
+            </div>
 
             {/* Admin Student Account Controls, Photo Edit & 3rd+ Self-Edit Override */}
             <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3">
@@ -4448,42 +3969,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </button>
                           )}
 
-                          {acc.isPrimaryAdmin ? (
+                          {acc.isPrimaryAdmin && (
                             <span className="px-2.5 py-1 rounded bg-[#14532D] text-white font-semibold whitespace-nowrap">
-                              Primary Admin
+                              Grand Admin
                             </span>
-                          ) : adminSession.isPrimaryAdmin ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (delegateRec) {
-                                  onRevokeDelegatedAdmin(delegateRec.id);
-                                  setDelegateFeedback(`Revoked Admin access for ${acc.fullName}.`);
-                                } else {
-                                  const res = onPromoteStudentToAdmin({
-                                    fullName: acc.fullName,
-                                    email: acc.email,
-                                    regNumber: acc.regNumber,
-                                    accountId: acc.id,
-                                  });
-                                  if (res.ok && res.record) {
-                                    setLatestIssuedDelegate(res.record);
-                                    setRevealedDelegateIds((prev) => ({
-                                      ...prev,
-                                      [res.record!.id]: true,
-                                    }));
-                                  }
-                                }
-                              }}
-                              className={`px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
-                                delegateRec
-                                  ? 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
-                                  : 'border-stone-300 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800'
-                              }`}
-                            >
-                              {delegateRec ? 'Revoke Admin' : 'Make Admin'}
-                            </button>
-                          ) : null}
+                          )}
 
                           {!acc.isPrimaryAdmin && (
                             confirmDeleteAccountId === acc.id ? (

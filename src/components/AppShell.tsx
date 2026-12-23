@@ -341,13 +341,13 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={() => handleNav('admin')}
-                aria-label="Admin Login"
-                title="Admin Login"
-                className="px-2.5 sm:px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border border-stone-300 bg-white text-stone-700 hover:border-[#14532D] hover:text-[#14532D] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:border-emerald-600 dark:hover:text-emerald-400"
+                aria-label="Grand Admin Login"
+                title="Grand Admin Login"
+                className="px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 border border-[#14532D]/60 bg-emerald-50 text-[#14532D] hover:bg-[#14532D] hover:text-white dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-700 dark:hover:text-white"
               >
-                <Lock className="w-3.5 h-3.5" />
+                <ShieldCheck className="w-3.5 h-3.5" />
                 <span className="sm:hidden">Admin</span>
-                <span className="hidden sm:inline">Admin Login</span>
+                <span className="hidden sm:inline">Grand Admin</span>
               </button>
             )}
           </div>
