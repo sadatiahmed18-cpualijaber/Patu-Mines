@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {AboutConstitutionView} from './components/AboutConstitutionView';
 import {AdminDashboardView} from './components/AdminDashboardView';
 import {AppShell} from './components/AppShell';
+import {BumsaSplashScreen} from './components/BumsaSplashScreen';
 import {
   AnnouncementsAndRemindersView,
   LeadershipHierarchyView,
@@ -39,6 +40,8 @@ export default function App() {
       return false;
     }
   });
+
+  const [showSplash, setShowSplash] = useState(true);
 
   const store = useBumsaStore();
   const unreadAdminNotifs = store.db.adminNotifications.filter((n) => !n.read).length;
@@ -226,7 +229,14 @@ export default function App() {
   }, []);
 
   return (
-    <AppShell
+    <>
+      {showSplash && (
+        <BumsaSplashScreen
+          logoUrl={store.db.branding?.logoDataUrl}
+          onFinish={() => setShowSplash(false)}
+        />
+      )}
+      <AppShell
       activeSection={activeSection}
       onNavigate={setActiveSection}
       currentUser={store.currentUser}
@@ -396,6 +406,7 @@ export default function App() {
           onNavigateAccount={() => setActiveSection('account')}
         />
       )}
-    </AppShell>
+      </AppShell>
+    </>
   );
 }
