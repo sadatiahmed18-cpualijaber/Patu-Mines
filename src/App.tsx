@@ -109,9 +109,9 @@ export default function App() {
         // Ignore storage persistence denial
       }
 
-      if (typeof caches !== 'undefined') {
+      if (!import.meta.env.DEV && typeof caches !== 'undefined') {
         try {
-          const assetCache = await caches.open('bumsa-app-assets-v2');
+          const assetCache = await caches.open('bumsa-app-assets-v3');
           const coreAssets = [
             '/',
             '/index.html',

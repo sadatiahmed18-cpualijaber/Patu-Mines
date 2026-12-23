@@ -72,11 +72,13 @@ export default defineConfig(() => {
                 request.method === 'GET' &&
                 !url.pathname.startsWith('/api/') &&
                 !url.pathname.startsWith('/@') &&
+                !url.pathname.startsWith('/src/') &&
+                !url.pathname.startsWith('/node_modules/') &&
                 !url.pathname.endsWith('/sw.js') &&
                 !url.pathname.endsWith('/dev-sw.js'),
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'bumsa-app-assets-v2',
+                cacheName: 'bumsa-app-assets-v3',
                 expiration: {
                   maxEntries: 350,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -161,9 +163,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'classic',
-          navigateFallback: 'index.html',
+          enabled: false,
         },
       }),
       ((): Plugin => {
@@ -185,7 +185,9 @@ export default defineConfig(() => {
             ) {
               return `export default function registerDevSW() {
                 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-                  navigator.serviceWorker.register('/dev-sw.js?dev-sw', { scope: '/' }).catch(() => {});
+                  navigator.serviceWorker.getRegistrations().then((regs) => {
+                    regs.forEach((reg) => reg.unregister().catch(() => {}));
+                  }).catch(() => {});
                 }
               }`;
             }
