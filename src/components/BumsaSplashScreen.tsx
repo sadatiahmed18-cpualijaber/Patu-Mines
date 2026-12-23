@@ -29,10 +29,10 @@ export const BumsaSplashScreen: React.FC<BumsaSplashScreenProps> = ({logoUrl, on
   useEffect(() => {
     const fadeTimer = window.setTimeout(() => {
       setFading(true);
-    }, 2800);
+    }, 14500);
     const doneTimer = window.setTimeout(() => {
       onFinishRef.current();
-    }, 3350);
+    }, 15000);
 
     return () => {
       window.clearTimeout(fadeTimer);
