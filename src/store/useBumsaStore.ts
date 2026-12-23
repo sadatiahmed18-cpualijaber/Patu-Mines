@@ -1218,6 +1218,9 @@ export function useBumsaStore() {
         let addedMembers = 0;
         const seenMemberKeys = new Set<string>();
         const mergedMembers: Member[] = [];
+        const localRegKeys = new Set(
+          db.members.map((m) => (m.regNumber || '').trim().toUpperCase()).filter(Boolean)
+        );
         const pushMember = (m: Member, isRemote: boolean) => {
           if (!m || !m.regNumber) return;
           const regKey = m.regNumber.trim().toUpperCase();
@@ -1226,10 +1229,11 @@ export function useBumsaStore() {
           seenMemberKeys.add(regKey);
           seenMemberKeys.add(idKey);
           mergedMembers.push(m);
-          if (isRemote) addedMembers += 1;
+          if (isRemote && !localRegKeys.has(regKey)) addedMembers += 1;
         };
-        for (const m of db.members) pushMember(m, false);
+        // Remote-first so server-stored registrations and edits always appear accurately
         for (const rm of remoteMembers) pushMember(rm, true);
+        for (const m of db.members) pushMember(m, false);
 
         const localAccById = new Map<string, StudentAccount>();
         const localAccByEmail = new Map<string, StudentAccount>();
@@ -1264,8 +1268,8 @@ export function useBumsaStore() {
             });
           }
         };
-        for (const a of db.accounts) pushAcc(a);
         for (const ra of remoteAccounts) pushAcc(ra);
+        for (const a of db.accounts) pushAcc(a);
 
         const seenNotifIds = new Set<string>();
         const mergedNotifs: AdminNotification[] = [];
@@ -1280,17 +1284,26 @@ export function useBumsaStore() {
           accounts: mergedAccounts,
           adminNotifications: mergedNotifs.slice(0, 200),
         };
-        skipNextPrivatePushRef.current = JSON.stringify({
+        const nextFp = JSON.stringify({
           members: mergedMembers,
           accounts: mergedAccounts.map((a) => ({...a, password: ''})),
           adminNotifications: nextMergedSnapshot.adminNotifications,
         });
-        setDb((prev) => ({
-          ...prev,
-          members: nextMergedSnapshot.members,
-          accounts: nextMergedSnapshot.accounts,
-          adminNotifications: nextMergedSnapshot.adminNotifications,
-        }));
+        const currFp = JSON.stringify({
+          members: db.members,
+          accounts: db.accounts.map((a) => ({...a, password: ''})),
+          adminNotifications: db.adminNotifications,
+        });
+
+        if (nextFp !== currFp) {
+          skipNextPrivatePushRef.current = nextFp;
+          setDb((prev) => ({
+            ...prev,
+            members: nextMergedSnapshot.members,
+            accounts: nextMergedSnapshot.accounts,
+            adminNotifications: nextMergedSnapshot.adminNotifications,
+          }));
+        }
 
         privateInitialLoadedRef.current = true;
         if (
@@ -1305,8 +1318,8 @@ export function useBumsaStore() {
           addedMembers,
           message:
             addedMembers > 0
-              ? `Synced ${addedMembers} new member registration(s) from server.`
-              : 'Member database is up to date.',
+              ? `Synced ${addedMembers} new student registration(s)!`
+              : `Up to date — ${mergedMembers.length} member(s), ${mergedAccounts.length} account(s).`,
         };
       } catch {
         return {ok: false, message: 'Could not reach server to sync members.', addedMembers: 0};
@@ -1315,13 +1328,38 @@ export function useBumsaStore() {
     [activeAdminAuth, db.members, db.accounts, db.adminNotifications, pushPrivateStateToServer]
   );
 
-  // Automatically pull server-stored registrations when the Grand Admin unlocks the console
+  const syncPrivateStateNowRef = useRef(syncPrivateStateNow);
+  syncPrivateStateNowRef.current = syncPrivateStateNow;
+
+  // Automatically pull server-stored registrations when Grand Admin unlocks,
+  // every 15 seconds while unlocked, when back online, or when tab regains focus.
   useEffect(() => {
     if (!activeAdminAuth) {
       privateInitialLoadedRef.current = false;
       return;
     }
-    void syncPrivateStateNow(activeAdminAuth);
+    void syncPrivateStateNowRef.current(activeAdminAuth);
+
+    const intervalId = window.setInterval(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void syncPrivateStateNowRef.current(activeAdminAuth);
+      }
+    }, 15000);
+    const handleOnline = () => {
+      void syncPrivateStateNowRef.current(activeAdminAuth);
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncPrivateStateNowRef.current(activeAdminAuth);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
   }, [activeAdminAuth?.email, activeAdminAuth?.passcode]);
 
   // Automatically push Grand Admin member/account/notification edits back to the server
@@ -1914,11 +1952,24 @@ export function useBumsaStore() {
       setSession((prev) => ({...prev, currentUserId: newAcc.id}));
 
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        void fetch('/api/registrations/account', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(newAcc),
-        }).catch(() => {});
+        const postAccount = (attempt: number) => {
+          void fetch('/api/registrations/account', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(newAcc),
+          })
+            .then((res) => {
+              if (!res.ok && res.status >= 500 && attempt < 1) {
+                window.setTimeout(() => postAccount(attempt + 1), 2000);
+              }
+            })
+            .catch(() => {
+              if (attempt < 1) {
+                window.setTimeout(() => postAccount(attempt + 1), 2000);
+              }
+            });
+        };
+        postAccount(0);
       }
 
       return {ok: true, welcomeEmail};
@@ -2727,11 +2778,24 @@ export function useBumsaStore() {
       });
 
       if (typeof navigator === 'undefined' || navigator.onLine) {
-        void fetch('/api/registrations/member', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(newMember),
-        }).catch(() => {});
+        const postMember = (attempt: number) => {
+          void fetch('/api/registrations/member', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(newMember),
+          })
+            .then((res) => {
+              if (!res.ok && res.status >= 500 && attempt < 1) {
+                window.setTimeout(() => postMember(attempt + 1), 2000);
+              }
+            })
+            .catch(() => {
+              if (attempt < 1) {
+                window.setTimeout(() => postMember(attempt + 1), 2000);
+              }
+            });
+        };
+        postMember(0);
       }
 
       return {ok: true, member: newMember, welcomeEmail};

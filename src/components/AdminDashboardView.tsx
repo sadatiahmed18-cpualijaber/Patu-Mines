@@ -272,7 +272,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [confirmDeleteAccountId, setConfirmDeleteAccountId] = useState<string | null>(null);
   const [confirmDeleteLeaderId, setConfirmDeleteLeaderId] = useState<string | null>(null);
   const [confirmDeleteAllLeaders, setConfirmDeleteAllLeaders] = useState(false);
+  const [quickStudentSearch, setQuickStudentSearch] = useState('');
+  const [syncingStudents, setSyncingStudents] = useState(false);
+  const [copiedStudentField, setCopiedStudentField] = useState<string | null>(null);
+  const [lastSyncBanner, setLastSyncBanner] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isAdminAuthenticated || !adminSession?.isPrimaryAdmin || !onSyncMembers) return;
+    if (activeTab !== 'members') return;
+    void onSyncMembers().then((res) => {
+      if (res.message) setLastSyncBanner(res.message);
+    });
+  }, [activeTab, isAdminAuthenticated, adminSession?.isPrimaryAdmin]);
 
   const [emailStatusInfo, setEmailStatusInfo] = useState<{
     loading: boolean;
@@ -761,6 +773,138 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     );
   });
 
+  // Unified, deduplicated student directory combining Member Registrations + Portal Accounts
+  const unifiedStudents = (() => {
+    const map = new Map<
+      string,
+      {
+        key: string;
+        memberId?: string;
+        fullName: string;
+        regNumber: string;
+        email: string;
+        phone: string;
+        gender: string;
+        program: string;
+        yearOfStudy: string;
+        residence: string;
+        nextOfKin?: string;
+        status: MemberStatus;
+        joinedAt: string;
+        hasAccount: boolean;
+        isPrimaryAdmin: boolean;
+        photoDataUrl?: string;
+      }
+    >();
+
+    const primaryLower = db.primaryAdminEmail.trim().toLowerCase();
+
+    for (const m of db.members) {
+      const regKey = m.regNumber.trim().toUpperCase();
+      const emailKey = m.email.trim().toLowerCase();
+      const key = regKey || emailKey || m.id;
+      map.set(key, {
+        key,
+        memberId: m.id,
+        fullName: m.fullName,
+        regNumber: m.regNumber,
+        email: m.email,
+        phone: m.phone,
+        gender: m.gender || 'Brother',
+        program: m.program,
+        yearOfStudy: m.yearOfStudy,
+        residence: m.residence || m.hostel || m.placeOfResidence || 'Nagongera Campus',
+        nextOfKin: m.nextOfKin,
+        status: m.status,
+        joinedAt: m.joinedAt,
+        hasAccount: false,
+        isPrimaryAdmin: emailKey === primaryLower,
+        photoDataUrl: resolveStudentPhoto(m.regNumber, m.email, m.photoDataUrl),
+      });
+    }
+
+    for (const acc of db.accounts) {
+      const regKey = acc.regNumber.trim().toUpperCase();
+      const emailKey = acc.email.trim().toLowerCase();
+      let existing = regKey ? map.get(regKey) : undefined;
+      if (!existing && emailKey) {
+        existing = Array.from(map.values()).find(
+          (item) => item.email.trim().toLowerCase() === emailKey
+        );
+      }
+      if (existing) {
+        existing.hasAccount = true;
+        existing.isPrimaryAdmin = existing.isPrimaryAdmin || Boolean(acc.isPrimaryAdmin);
+        if (!existing.phone && acc.phone) existing.phone = acc.phone;
+        if (!existing.nextOfKin && acc.nextOfKin) existing.nextOfKin = acc.nextOfKin;
+        if (!existing.photoDataUrl && acc.photoDataUrl) existing.photoDataUrl = acc.photoDataUrl;
+      } else {
+        const key = regKey || emailKey || acc.id;
+        map.set(key, {
+          key,
+          fullName: acc.fullName,
+          regNumber: acc.regNumber,
+          email: acc.email,
+          phone: acc.phone,
+          gender: acc.gender || 'Brother',
+          program: acc.program,
+          yearOfStudy: acc.yearOfStudy,
+          residence: acc.hostel || acc.placeOfResidence || 'Nagongera Campus',
+          nextOfKin: acc.nextOfKin,
+          status: acc.membershipStatus === 'Alumni' ? 'Alumni' : 'Active',
+          joinedAt: acc.createdAt,
+          hasAccount: true,
+          isPrimaryAdmin: Boolean(acc.isPrimaryAdmin) || emailKey === primaryLower,
+          photoDataUrl: resolveStudentPhoto(acc.regNumber, acc.email, acc.photoDataUrl),
+        });
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => {
+      if (a.status === 'Pending' && b.status !== 'Pending') return -1;
+      if (a.status !== 'Pending' && b.status === 'Pending') return 1;
+      return (b.joinedAt || '').localeCompare(a.joinedAt || '');
+    });
+  })();
+
+  const filteredUnifiedStudents = unifiedStudents.filter((s) => {
+    const q = quickStudentSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      s.fullName.toLowerCase().includes(q) ||
+      s.regNumber.toLowerCase().includes(q) ||
+      s.email.toLowerCase().includes(q) ||
+      s.phone.toLowerCase().includes(q) ||
+      s.program.toLowerCase().includes(q)
+    );
+  });
+
+  const nonAdminStudentsCount = unifiedStudents.filter((s) => !s.isPrimaryAdmin).length;
+
+  const handleCopyStudentField = (fieldKey: string, value: string) => {
+    if (!value) return;
+    try {
+      void navigator.clipboard.writeText(value);
+      setCopiedStudentField(fieldKey);
+      window.setTimeout(
+        () => setCopiedStudentField((prev) => (prev === fieldKey ? null : prev)),
+        1800
+      );
+    } catch {
+      // Clipboard blocked
+    }
+  };
+
+  const handleRefreshStudentsNow = async () => {
+    if (!onSyncMembers) return;
+    setSyncingStudents(true);
+    setLastSyncBanner('Checking server for new registrations...');
+    const res = await onSyncMembers();
+    setLastSyncBanner(res.message);
+    setMemberActionFeedback(res.message);
+    setSyncingStudents(false);
+  };
+
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -867,13 +1011,237 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
             <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
               <p className="text-xs text-stone-500 dark:text-zinc-400">
-                Registered Student Accounts
+                Registered Students (Total)
               </p>
               <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-1">
-                {db.accounts.length}
+                {unifiedStudents.length}
               </p>
             </div>
           </div>
+
+          {/* Simplified One-Stop Registered Students & Details Directory */}
+          <section className="bg-white dark:bg-[#121916] border-2 border-[#14532D]/25 dark:border-emerald-900/70 rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                  Registered Students &amp; Details
+                </h2>
+                <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                  All member forms and student portal accounts in one simple list. Auto-refreshes
+                  every 15 seconds while you are signed in.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onSyncMembers && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshStudentsNow()}
+                    disabled={syncingStudents}
+                    className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingStudents ? 'animate-spin' : ''}`} />
+                    {syncingStudents ? 'Checking...' : 'Refresh List'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onExportMembersCsv}
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download CSV
+                </button>
+              </div>
+            </div>
+
+            {lastSyncBanner && (
+              <p className="text-xs font-semibold text-[#14532D] dark:text-emerald-400">
+                {lastSyncBanner}
+              </p>
+            )}
+
+            <div className="relative">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={quickStudentSearch}
+                onChange={(e) => setQuickStudentSearch(e.target.value)}
+                placeholder="Search student by name, reg. no, email, or phone..."
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-stone-300 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-sm"
+              />
+            </div>
+
+            {nonAdminStudentsCount === 0 && (
+              <div className="p-4 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                No new students have arrived on this app link yet (only your Grand Admin profile is
+                currently listed). Ask students to register while online on this same app link,
+                then tap <strong>Refresh List</strong>.
+              </div>
+            )}
+
+            {filteredUnifiedStudents.length === 0 ? (
+              <p className="text-sm text-stone-500 dark:text-zinc-400 py-4 text-center">
+                No students match your search.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {filteredUnifiedStudents.map((student) => {
+                  const initials = student.fullName
+                    .split(' ')
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase();
+                  return (
+                    <div
+                      key={student.key}
+                      className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF8F4]/60 dark:bg-zinc-900/50 p-4 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {student.photoDataUrl ? (
+                            <img
+                              src={student.photoDataUrl}
+                              alt={student.fullName}
+                              referrerPolicy="no-referrer"
+                              className="w-12 h-12 rounded-xl object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
+                            />
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-sm font-bold shrink-0">
+                              {initials}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="font-semibold text-stone-950 dark:text-white truncate">
+                              {student.fullName}
+                            </p>
+                            <p className="font-mono-tabular text-xs text-stone-500 dark:text-zinc-400">
+                              {student.regNumber}
+                            </p>
+                            <p className="text-xs text-stone-600 dark:text-zinc-300">
+                              {student.gender} · {student.program} ({student.yearOfStudy})
+                            </p>
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-md shrink-0 ${
+                            student.status === 'Active'
+                              ? 'bg-emerald-100 text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300'
+                              : student.status === 'Pending'
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                : 'bg-stone-200 text-stone-700 dark:bg-zinc-800 dark:text-zinc-300'
+                          }`}
+                        >
+                          {student.status}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-1.5 text-xs border-t border-stone-200/80 dark:border-zinc-800 pt-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 dark:text-zinc-400 shrink-0">Email:</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-mono-tabular text-stone-900 dark:text-white truncate">
+                              {student.email}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyStudentField(`email:${student.key}`, student.email)
+                              }
+                              className="text-[11px] font-semibold text-[#14532D] dark:text-emerald-400 hover:underline shrink-0"
+                            >
+                              {copiedStudentField === `email:${student.key}` ? 'Copied' : 'Copy'}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 dark:text-zinc-400 shrink-0">Phone:</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="font-mono-tabular text-stone-900 dark:text-white">
+                              {student.phone || 'Not provided'}
+                            </span>
+                            {student.phone && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyStudentField(`phone:${student.key}`, student.phone)
+                                }
+                                className="text-[11px] font-semibold text-[#14532D] dark:text-emerald-400 hover:underline shrink-0"
+                              >
+                                {copiedStudentField === `phone:${student.key}` ? 'Copied' : 'Copy'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 dark:text-zinc-400 shrink-0">
+                            Residence:
+                          </span>
+                          <span className="text-stone-900 dark:text-white truncate">
+                            {student.residence}
+                          </span>
+                        </div>
+
+                        {student.nextOfKin && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-stone-500 dark:text-zinc-400 shrink-0">
+                              Next of Kin:
+                            </span>
+                            <span className="text-stone-900 dark:text-white truncate">
+                              {student.nextOfKin}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 dark:text-zinc-400 shrink-0">
+                            Portal Login:
+                          </span>
+                          <span className="font-semibold text-stone-900 dark:text-white">
+                            {student.isPrimaryAdmin
+                              ? 'Grand Admin Account'
+                              : student.hasAccount
+                                ? 'Account Created'
+                                : 'Member Form Only'}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-stone-500 dark:text-zinc-400 shrink-0">
+                            Joined:
+                          </span>
+                          <span className="font-mono-tabular text-stone-700 dark:text-zinc-300">
+                            {student.joinedAt || 'Unknown'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {student.memberId && student.status === 'Pending' && (
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateMemberStatus(student.memberId!, 'Active')}
+                            className="px-3.5 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center gap-1"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            Approve Member
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <p className="text-[11px] text-stone-500 dark:text-zinc-400 border-t border-stone-200 dark:border-zinc-800 pt-3">
+              Security note: Student passwords are encrypted on the server and cannot be viewed as
+              plain text, so you see every student&apos;s full profile, login email, phone, and
+              account status here instead.
+            </p>
+          </section>
 
           {/* Admin-Only Student Registration Notifications */}
           <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
