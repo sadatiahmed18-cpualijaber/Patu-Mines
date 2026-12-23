@@ -9,6 +9,7 @@ export type NavSection =
   | 'members'
   | 'donations'
   | 'account'
+  | 'sisters'
   | 'admin';
 
 export interface CampusBrandingConfig {
@@ -181,6 +182,33 @@ export interface WhatsappGroup {
   inviteUrl: string;
   adminPhone: string;
   linkUpdatedAt?: string;
+}
+
+export type SistersAffairsRole = 'grand_admin' | 'shekhat' | 'vice_shekhat' | 'sister';
+
+export type SistersAffairsCategory =
+  | 'Halaqah & Study'
+  | 'Islamic Reminder'
+  | 'Modesty & Character'
+  | 'Welfare & Support'
+  | 'Discussion'
+  | 'Notice';
+
+export interface SistersAffairsPost {
+  id: string;
+  title: string;
+  message: string;
+  category: SistersAffairsCategory;
+  authorName: string;
+  authorRole: string;
+  postedAt: string;
+}
+
+export interface SistersAffairsLeaderConfig {
+  shekhatEmail: string;
+  shekhatPasscode: string;
+  viceShekhatEmail: string;
+  viceShekhatPasscode: string;
 }
 
 export interface AdminNotification {

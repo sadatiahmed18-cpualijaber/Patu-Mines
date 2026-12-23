@@ -66,11 +66,33 @@ interface ServerAdminConfig {
   delegatedAdmins: Array<{email: string; passcode: string}>;
 }
 
+interface ServerSistersPost {
+  id: string;
+  title: string;
+  message: string;
+  category: string;
+  authorName: string;
+  authorRole: string;
+  postedAt: string;
+}
+
+interface ServerSistersAffairs {
+  whatsappInviteUrl: string;
+  whatsappLinkUpdatedAt?: string;
+  shekhatEmail: string;
+  shekhatPasscode: string;
+  viceShekhatEmail: string;
+  viceShekhatPasscode: string;
+  posts: ServerSistersPost[];
+  updatedAt: number;
+}
+
 interface ServerPrivateData {
   updatedAt: number;
   members: Array<Record<string, unknown>>;
   accounts: Array<Record<string, unknown>>;
   adminNotifications: Array<Record<string, unknown>>;
+  sistersAffairs: ServerSistersAffairs;
 }
 
 interface PersistedEnvelope {
@@ -106,7 +128,42 @@ function createDefaultEnvelope(): PersistedEnvelope {
       members: [],
       accounts: [],
       adminNotifications: [],
+      sistersAffairs: createDefaultSistersAffairs(),
     },
+  };
+}
+
+function createDefaultSistersAffairs(): ServerSistersAffairs {
+  return {
+    whatsappInviteUrl: '',
+    whatsappLinkUpdatedAt: undefined,
+    shekhatEmail: '',
+    shekhatPasscode: '',
+    viceShekhatEmail: '',
+    viceShekhatPasscode: '',
+    posts: [
+      {
+        id: 'sis-welcome-1',
+        title: 'Welcome to BUMSA Sisters Affairs',
+        message:
+          'Assalamu Alaikum Warahmatullahi Wabarakatuh dear sisters. This private space is dedicated to Islamic sisters’ discussions, weekly halaqah updates, modesty mentorship, and sisterhood welfare. Only registered sisters, the Grand Admin, the Shekhat, and her Assistant can view this page and join our separate Sisters WhatsApp group.',
+        category: 'Notice',
+        authorName: 'Nambeherwa Sharifah',
+        authorRole: 'Shekhat',
+        postedAt: new Date().toISOString().slice(0, 10),
+      },
+      {
+        id: 'sis-welcome-2',
+        title: 'Weekly Sisters Halaqah & Tajweed Check-In',
+        message:
+          'Feel free to post Islamic questions, study circle topics, or support requests here anytime. We look forward to strengthening our sisterhood in knowledge and taqwa together.',
+        category: 'Halaqah & Study',
+        authorName: 'Nantabo Aisha',
+        authorRole: 'Assistant Shekhat',
+        postedAt: new Date().toISOString().slice(0, 10),
+      },
+    ],
+    updatedAt: 0,
   };
 }
 
@@ -407,8 +464,11 @@ function loadEnvelope(): PersistedEnvelope {
             members: [],
             accounts: [],
             adminNotifications: [],
+            sistersAffairs: createDefaultSistersAffairs(),
           };
         } else {
+          const existingSisters = envelope.privateData.sistersAffairs;
+          const defaults = createDefaultSistersAffairs();
           envelope.privateData = {
             updatedAt:
               typeof envelope.privateData.updatedAt === 'number'
@@ -423,6 +483,44 @@ function loadEnvelope(): PersistedEnvelope {
             adminNotifications: Array.isArray(envelope.privateData.adminNotifications)
               ? envelope.privateData.adminNotifications
               : [],
+            sistersAffairs:
+              existingSisters && typeof existingSisters === 'object'
+                ? {
+                    whatsappInviteUrl:
+                      typeof existingSisters.whatsappInviteUrl === 'string'
+                        ? existingSisters.whatsappInviteUrl
+                        : '',
+                    whatsappLinkUpdatedAt:
+                      typeof existingSisters.whatsappLinkUpdatedAt === 'string'
+                        ? existingSisters.whatsappLinkUpdatedAt
+                        : undefined,
+                    shekhatEmail:
+                      typeof existingSisters.shekhatEmail === 'string'
+                        ? existingSisters.shekhatEmail.trim().toLowerCase()
+                        : '',
+                    shekhatPasscode:
+                      typeof existingSisters.shekhatPasscode === 'string' &&
+                      /^\d{5}$/.test(existingSisters.shekhatPasscode)
+                        ? existingSisters.shekhatPasscode
+                        : '',
+                    viceShekhatEmail:
+                      typeof existingSisters.viceShekhatEmail === 'string'
+                        ? existingSisters.viceShekhatEmail.trim().toLowerCase()
+                        : '',
+                    viceShekhatPasscode:
+                      typeof existingSisters.viceShekhatPasscode === 'string' &&
+                      /^\d{5}$/.test(existingSisters.viceShekhatPasscode)
+                        ? existingSisters.viceShekhatPasscode
+                        : '',
+                    posts: Array.isArray(existingSisters.posts)
+                      ? existingSisters.posts
+                      : defaults.posts,
+                    updatedAt:
+                      typeof existingSisters.updatedAt === 'number'
+                        ? existingSisters.updatedAt
+                        : 0,
+                  }
+                : defaults,
           };
         }
         return envelope;
@@ -499,6 +597,107 @@ function stripAccountPassword(acc: Record<string, unknown>): Record<string, unkn
   delete copy.passwordHash;
   copy.password = '';
   return copy;
+}
+
+function verifyAccountPassword(plain: string, storedHash: unknown): boolean {
+  if (typeof storedHash !== 'string' || !storedHash.startsWith('scrypt:')) return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3) return false;
+  const [, salt, hexHash] = parts;
+  if (!salt || !hexHash) return false;
+  try {
+    const derived = crypto.scryptSync(plain, salt, 32);
+    const expected = Buffer.from(hexHash, 'hex');
+    if (derived.length !== expected.length) return false;
+    return crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
+
+function validateSafeHttpsUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? parsed.toString() : '';
+  } catch {
+    return '';
+  }
+}
+
+interface SistersCaller {
+  role: 'grand_admin' | 'shekhat' | 'vice_shekhat' | 'sister';
+  displayName: string;
+}
+
+function resolveSistersAccess(
+  body: Record<string, unknown> | undefined,
+  envelope: PersistedEnvelope
+): SistersCaller | null {
+  if (!body || typeof body !== 'object') return null;
+
+  // 1. Grand Admin
+  const auth = body.auth as {email?: unknown; passcode?: unknown} | undefined;
+  if (isAuthorizedAdmin(auth, envelope.adminConfig)) {
+    return {role: 'grand_admin', displayName: 'Grand Admin'};
+  }
+
+  // 2. Shekhat / Assistant Shekhat (configured by Grand Admin)
+  const sis = envelope.privateData.sistersAffairs;
+  const leaderAuth = body.sistersLeaderAuth as {email?: unknown; passcode?: unknown} | undefined;
+  if (
+    leaderAuth &&
+    typeof leaderAuth.email === 'string' &&
+    typeof leaderAuth.passcode === 'string' &&
+    /^\d{5}$/.test(leaderAuth.passcode.trim())
+  ) {
+    const lEmail = leaderAuth.email.trim().toLowerCase();
+    const lCode = leaderAuth.passcode.trim();
+    if (
+      sis.shekhatEmail &&
+      sis.shekhatPasscode &&
+      lEmail === sis.shekhatEmail.trim().toLowerCase() &&
+      lCode === sis.shekhatPasscode
+    ) {
+      return {role: 'shekhat', displayName: 'Shekhat'};
+    }
+    if (
+      sis.viceShekhatEmail &&
+      sis.viceShekhatPasscode &&
+      lEmail === sis.viceShekhatEmail.trim().toLowerCase() &&
+      lCode === sis.viceShekhatPasscode
+    ) {
+      return {role: 'vice_shekhat', displayName: 'Assistant Shekhat'};
+    }
+  }
+
+  // 3. Registered Sister account (gender === 'Sister' + verified scrypt password)
+  const sisterAuth = body.sisterAuth as {email?: unknown; password?: unknown} | undefined;
+  if (
+    sisterAuth &&
+    typeof sisterAuth.email === 'string' &&
+    typeof sisterAuth.password === 'string' &&
+    sisterAuth.password.length > 0
+  ) {
+    const sEmail = sisterAuth.email.trim().toLowerCase();
+    const matched = envelope.privateData.accounts.find(
+      (acc) => String(acc.email ?? '').trim().toLowerCase() === sEmail
+    );
+    if (
+      matched &&
+      matched.gender === 'Sister' &&
+      verifyAccountPassword(sisterAuth.password, matched.passwordHash)
+    ) {
+      const displayName =
+        typeof matched.fullName === 'string' && matched.fullName.trim()
+          ? matched.fullName.trim()
+          : 'Sister';
+      return {role: 'sister', displayName};
+    }
+  }
+
+  return null;
 }
 
 async function startServer() {
@@ -580,7 +779,17 @@ async function startServer() {
 
   app.get('/api/public-state', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
-    res.json(stateEnvelope.publicState);
+    const safePublicGroups = Array.isArray(stateEnvelope.publicState.whatsappGroups)
+      ? stateEnvelope.publicState.whatsappGroups.filter((g) => {
+          if (!g || typeof g !== 'object') return false;
+          const aud = String((g as Record<string, unknown>).audience ?? '').toLowerCase();
+          return aud !== 'sisters';
+        })
+      : [];
+    res.json({
+      ...stateEnvelope.publicState,
+      whatsappGroups: safePublicGroups,
+    });
   });
 
   app.post('/api/public-state', (req, res) => {
@@ -896,6 +1105,7 @@ async function startServer() {
     stateEnvelope = {
       ...stateEnvelope,
       privateData: {
+        ...stateEnvelope.privateData,
         updatedAt: nextUpdatedAt,
         members: nextMembers.slice(0, 2000),
         accounts: [accountRecord, ...stateEnvelope.privateData.accounts].slice(0, 2000),
@@ -994,6 +1204,7 @@ async function startServer() {
     stateEnvelope = {
       ...stateEnvelope,
       privateData: {
+        ...stateEnvelope.privateData,
         updatedAt: nextUpdatedAt,
         members: nextMembers,
         accounts: nextAccounts,
@@ -1003,6 +1214,259 @@ async function startServer() {
     saveEnvelope(stateEnvelope);
     res.setHeader('Cache-Control', 'no-store');
     res.json({ok: true, updatedAt: nextUpdatedAt});
+  });
+
+  // ===== PRIVATE SISTERS AFFAIRS ENDPOINTS (Grand Admin, Shekhat, Vice Shekhat, Registered Sisters ONLY) =====
+  app.post('/api/sisters/access', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const caller = resolveSistersAccess(body, stateEnvelope);
+    if (!caller) {
+      res.status(403).json({
+        ok: false,
+        error:
+          'Not authorized. Sisters Affairs is strictly for registered sisters, the Grand Admin, the Shekhat, and her Assistant.',
+      });
+      return;
+    }
+
+    const sis = stateEnvelope.privateData.sistersAffairs;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      role: caller.role,
+      displayName: caller.displayName,
+      whatsappInviteUrl: sis.whatsappInviteUrl,
+      whatsappLinkUpdatedAt: sis.whatsappLinkUpdatedAt,
+      posts: sis.posts,
+      leaderConfig:
+        caller.role === 'grand_admin'
+          ? {
+              shekhatEmail: sis.shekhatEmail,
+              shekhatPasscode: sis.shekhatPasscode,
+              viceShekhatEmail: sis.viceShekhatEmail,
+              viceShekhatPasscode: sis.viceShekhatPasscode,
+            }
+          : undefined,
+    });
+  });
+
+  app.post('/api/sisters/posts', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const caller = resolveSistersAccess(body, stateEnvelope);
+    if (!caller) {
+      res.status(403).json({ok: false, error: 'Not authorized to post in Sisters Affairs.'});
+      return;
+    }
+
+    const title = safeText(body?.title, 140);
+    const message = safeText(body?.message, 2500);
+    const allowedCategories = new Set([
+      'Halaqah & Study',
+      'Islamic Reminder',
+      'Modesty & Character',
+      'Welfare & Support',
+      'Discussion',
+      'Notice',
+    ]);
+    const rawCategory = safeText(body?.category, 40);
+    const category = allowedCategories.has(rawCategory) ? rawCategory : 'Discussion';
+
+    if (!title || !message) {
+      res.status(400).json({ok: false, error: 'Please enter a topic title and message.'});
+      return;
+    }
+
+    const roleDisplay =
+      caller.role === 'grand_admin'
+        ? 'Grand Admin'
+        : caller.role === 'shekhat'
+          ? 'Shekhat'
+          : caller.role === 'vice_shekhat'
+            ? 'Assistant Shekhat'
+            : 'Registered Sister';
+
+    const newPost: ServerSistersPost = {
+      id: `sis-${crypto.randomBytes(8).toString('hex')}`,
+      title,
+      message,
+      category,
+      authorName: caller.displayName,
+      authorRole: roleDisplay,
+      postedAt: new Date().toISOString().slice(0, 10),
+    };
+
+    const nextUpdatedAt = Date.now();
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        sistersAffairs: {
+          ...stateEnvelope.privateData.sistersAffairs,
+          posts: [newPost, ...stateEnvelope.privateData.sistersAffairs.posts].slice(0, 300),
+          updatedAt: nextUpdatedAt,
+        },
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, post: newPost});
+  });
+
+  app.post('/api/sisters/posts/delete', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const caller = resolveSistersAccess(body, stateEnvelope);
+    if (
+      !caller ||
+      (caller.role !== 'grand_admin' &&
+        caller.role !== 'shekhat' &&
+        caller.role !== 'vice_shekhat')
+    ) {
+      res.status(403).json({
+        ok: false,
+        error: 'Only the Grand Admin, Shekhat, or Assistant Shekhat can delete posts.',
+      });
+      return;
+    }
+
+    const postId = safeText(body?.postId, 80);
+    if (!postId) {
+      res.status(400).json({ok: false, error: 'Missing post ID.'});
+      return;
+    }
+
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        sistersAffairs: {
+          ...stateEnvelope.privateData.sistersAffairs,
+          posts: stateEnvelope.privateData.sistersAffairs.posts.filter((p) => p.id !== postId),
+          updatedAt: Date.now(),
+        },
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true});
+  });
+
+  app.post('/api/sisters/whatsapp', (req, res) => {
+    const body = req.body as Record<string, unknown>;
+    const caller = resolveSistersAccess(body, stateEnvelope);
+    if (
+      !caller ||
+      (caller.role !== 'grand_admin' &&
+        caller.role !== 'shekhat' &&
+        caller.role !== 'vice_shekhat')
+    ) {
+      res.status(403).json({
+        ok: false,
+        error:
+          'Only the Grand Admin, Shekhat, or Assistant Shekhat can update the Sisters WhatsApp link.',
+      });
+      return;
+    }
+
+    const rawUrl = typeof body?.inviteUrl === 'string' ? body.inviteUrl.trim() : '';
+    const safeUrl = rawUrl ? validateSafeHttpsUrl(rawUrl) : '';
+    if (rawUrl && !safeUrl) {
+      res.status(400).json({
+        ok: false,
+        error: 'Enter a valid https:// WhatsApp group invite link (or leave blank to clear).',
+      });
+      return;
+    }
+
+    const updatedAtIso = safeUrl ? new Date().toISOString() : undefined;
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        sistersAffairs: {
+          ...stateEnvelope.privateData.sistersAffairs,
+          whatsappInviteUrl: safeUrl,
+          whatsappLinkUpdatedAt: updatedAtIso,
+          updatedAt: Date.now(),
+        },
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      whatsappInviteUrl: safeUrl,
+      whatsappLinkUpdatedAt: updatedAtIso,
+    });
+  });
+
+  app.post('/api/sisters/leaders', (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+      shekhatEmail?: unknown;
+      shekhatPasscode?: unknown;
+      viceShekhatEmail?: unknown;
+      viceShekhatPasscode?: unknown;
+    };
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({
+        ok: false,
+        error: 'Only the Grand Admin can configure Shekhat and Assistant Shekhat credentials.',
+      });
+      return;
+    }
+
+    const current = stateEnvelope.privateData.sistersAffairs;
+    const nextShekhatEmail =
+      typeof body?.shekhatEmail === 'string'
+        ? body.shekhatEmail.trim().toLowerCase().slice(0, 160)
+        : current.shekhatEmail;
+    const rawShekhatCode =
+      typeof body?.shekhatPasscode === 'string' ? body.shekhatPasscode.trim() : '';
+    if (rawShekhatCode && !/^\d{5}$/.test(rawShekhatCode)) {
+      res.status(400).json({ok: false, error: 'Shekhat passcode must be exactly 5 digits.'});
+      return;
+    }
+    const nextViceEmail =
+      typeof body?.viceShekhatEmail === 'string'
+        ? body.viceShekhatEmail.trim().toLowerCase().slice(0, 160)
+        : current.viceShekhatEmail;
+    const rawViceCode =
+      typeof body?.viceShekhatPasscode === 'string' ? body.viceShekhatPasscode.trim() : '';
+    if (rawViceCode && !/^\d{5}$/.test(rawViceCode)) {
+      res.status(400).json({
+        ok: false,
+        error: 'Assistant Shekhat passcode must be exactly 5 digits.',
+      });
+      return;
+    }
+
+    const nextSisters: ServerSistersAffairs = {
+      ...current,
+      shekhatEmail: nextShekhatEmail,
+      shekhatPasscode: rawShekhatCode || current.shekhatPasscode,
+      viceShekhatEmail: nextViceEmail,
+      viceShekhatPasscode: rawViceCode || current.viceShekhatPasscode,
+      updatedAt: Date.now(),
+    };
+
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        sistersAffairs: nextSisters,
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      leaderConfig: {
+        shekhatEmail: nextSisters.shekhatEmail,
+        shekhatPasscode: nextSisters.shekhatPasscode,
+        viceShekhatEmail: nextSisters.viceShekhatEmail,
+        viceShekhatPasscode: nextSisters.viceShekhatPasscode,
+      },
+    });
   });
 
   if (!IS_PROD) {

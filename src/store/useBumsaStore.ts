@@ -3851,5 +3851,6 @@ export function useBumsaStore() {
     resetDemoDatabase,
     forceSyncNow,
     syncPrivateStateNow,
+    activeAdminAuth,
   };
 }

@@ -344,7 +344,9 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {whatsappGroups.map((grp) => {
+          {whatsappGroups
+            .filter((grp) => grp.audience.toLowerCase() !== 'sisters')
+            .map((grp) => {
             const safeInviteUrl = getSafeWhatsappInviteUrl(grp.inviteUrl);
             return (
               <article

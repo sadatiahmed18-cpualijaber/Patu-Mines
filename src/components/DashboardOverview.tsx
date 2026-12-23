@@ -6,9 +6,12 @@ import {
   Calendar,
   ExternalLink,
   HandCoins,
+  HeartHandshake,
+  Lock,
   MapPin,
   MessageCircle,
   Radio,
+  UserCheck,
   Users,
   Video,
 } from 'lucide-react';
@@ -24,6 +27,7 @@ import {
 import {getFeedPhotos} from '../utils/mediaHelpers';
 import {getSafeWhatsappInviteUrl} from '../utils/whatsappHelpers';
 import {
+  getCurrentTermLeaders,
   resolveAnnouncementLeaders,
   resolveLiveFeedLeaders,
 } from '../utils/leadershipHelpers';
@@ -66,6 +70,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
   const mosquePhoto = db.branding?.mosquePhotoDataUrl || HERO_MOSQUE_IMAGE;
   const logoSrc = db.branding?.logoDataUrl || BUMSA_LOGO_IMAGE;
+
+  const publicWhatsappGroups = db.whatsappGroups.filter(
+    (grp) => grp.audience.toLowerCase() !== 'sisters'
+  );
+  const currentTermLeaders = getCurrentTermLeaders(db.leaders, db.currentLeadershipTerm);
+  const shekhatLeader = currentTermLeaders.find((l) => {
+    const t = `${l.title} ${l.portfolio}`.toLowerCase();
+    return t.includes('shekhat') && !t.includes('ass') && !t.includes('vice');
+  });
+  const viceShekhatLeader = currentTermLeaders.find((l) => {
+    const t = `${l.title} ${l.portfolio}`.toLowerCase();
+    return t.includes('shekhat') && (t.includes('ass') || t.includes('vice'));
+  });
 
   return (
     <div className="space-y-10">
@@ -267,11 +284,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               onClick={() => onNavigate('community')}
               className="text-xs font-semibold text-[#14532D] dark:text-emerald-400 hover:underline whitespace-nowrap"
             >
-              All {db.whatsappGroups.length} groups
+              All {publicWhatsappGroups.length} groups
             </button>
           </div>
           <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-            {db.whatsappGroups.slice(0, 4).map((grp) => {
+            {publicWhatsappGroups.slice(0, 4).map((grp) => {
               const safeInviteUrl = getSafeWhatsappInviteUrl(grp.inviteUrl);
               return (
                 <div
@@ -305,6 +322,68 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* Sisters Affairs Card (Led by Shekhat & Assistant Shekhat) */}
+      <section className="bg-white dark:bg-[#121916] border border-emerald-200/80 dark:border-emerald-900/60 rounded-2xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="space-y-2.5 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#14532D] dark:text-emerald-400">
+            <HeartHandshake className="w-4 h-4" />
+            <span>Sisters Affairs &amp; Amirah</span>
+            <span className="inline-flex items-center gap-1 text-stone-500 dark:text-zinc-400 font-medium">
+              · <Lock className="w-3 h-3" /> Private Access
+            </span>
+          </div>
+          <h2 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
+            Sisters Affairs &amp; Private WhatsApp Group
+          </h2>
+          <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+            Dedicated space led by the Shekhat and her Assistant for Muslim sisters to discuss
+            Islamic sisters&apos; affairs, halaqahs, and welfare with their own separate WhatsApp
+            group. Accessible only to registered sisters, the Grand Admin, the Shekhat, and her
+            Vice.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-stretch sm:items-center gap-4 shrink-0">
+          <div className="flex items-center gap-3">
+            {[
+              {leader: shekhatLeader, role: 'Shekhat', fallback: 'Nambeherwa Sharifah'},
+              {leader: viceShekhatLeader, role: 'Ass. Shekhat', fallback: 'Nantabo Aisha'},
+            ].map(({leader, role, fallback}) => (
+              <div key={role} className="flex items-center gap-2.5">
+                {leader?.photoUrl ? (
+                  <img
+                    src={leader.photoUrl}
+                    alt={leader.fullName}
+                    referrerPolicy="no-referrer"
+                    className="w-11 h-11 rounded-xl object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950 text-[#14532D] dark:text-emerald-300 flex items-center justify-center shrink-0">
+                    <UserCheck className="w-5 h-5" />
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#14532D] dark:text-emerald-400">
+                    {role}
+                  </p>
+                  <p className="text-xs font-semibold text-stone-900 dark:text-white whitespace-nowrap">
+                    {leader?.fullName || fallback}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('sisters')}
+            className="px-5 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors"
+          >
+            Open Sisters Affairs
+            <ArrowRight className="w-4 h-4" />
+          </button>
         </div>
       </section>
 

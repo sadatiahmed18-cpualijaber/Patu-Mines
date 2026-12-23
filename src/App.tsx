@@ -12,6 +12,7 @@ import {HolyQuranHub} from './components/HolyQuranHub';
 import {IslamicCalendarEventsView} from './components/IslamicCalendarEventsView';
 import {MembersView} from './components/MembersView';
 import {QiblaCompassView} from './components/QiblaCompassView';
+import {SistersAffairsView} from './components/SistersAffairsView';
 import {StudentAccountView} from './components/StudentAccountView';
 import {
   countCachedScriptSurahs,
@@ -326,6 +327,16 @@ export default function App() {
           onUpdateStudentPhoto={store.updateStudentPhoto}
           onUpdateAccountDetails={store.updateOwnAccountDetails}
           onSignOut={store.signOut}
+          onNavigate={setActiveSection}
+        />
+      )}
+      {activeSection === 'sisters' && (
+        <SistersAffairsView
+          leaders={store.db.leaders}
+          currentLeadershipTerm={store.db.currentLeadershipTerm}
+          currentUser={store.currentUser}
+          adminAuth={store.activeAdminAuth}
+          isAdminAuthenticated={store.isAdminAuthenticated}
           onNavigate={setActiveSection}
         />
       )}

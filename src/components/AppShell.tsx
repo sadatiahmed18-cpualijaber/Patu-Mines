@@ -5,6 +5,7 @@ import {
   CalendarDays,
   Compass,
   HandCoins,
+  HeartHandshake,
   LayoutDashboard,
   Lock,
   Megaphone,
@@ -49,6 +50,7 @@ const SECTION_LABELS: Record<NavSection, string> = {
   members: 'Member Registration',
   donations: 'Donations & Sadaqah',
   account: 'Student Account',
+  sisters: 'Sisters Affairs',
   admin: 'Executive Admin Console',
 };
 
@@ -65,6 +67,7 @@ const NAV_GROUPS: NavGroup[] = [
       {id: 'about', label: 'About & Constitution', icon: BookMarked},
       {id: 'community', label: 'Live Feed & WhatsApp', icon: Megaphone},
       {id: 'calendar', label: 'Islamic Calendar & Events', icon: CalendarDays},
+      {id: 'sisters', label: 'Sisters Affairs', icon: HeartHandshake},
     ],
   },
   {
