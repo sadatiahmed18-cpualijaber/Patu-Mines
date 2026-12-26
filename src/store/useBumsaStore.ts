@@ -29,6 +29,7 @@ import {
   AuditLogEntry,
   BumsaEvent,
   CampusBrandingConfig,
+  DailyAccessLog,
   DailyReminder,
   DelegatedAdminRecord,
   Donation,
@@ -43,10 +44,12 @@ import {
   WhatsappGroup,
 } from '../types/bumsa';
 import {
+  deleteCloudAccessLog,
   deleteCloudAccount,
   deleteCloudMember,
   isVerifiedGrandAdminUser,
   markCloudNotifRead,
+  recordDailyAccessToCloud,
   saveAdminNotificationToCloud,
   saveMemberRegistrationToCloud,
   saveStudentAccountToCloud,
@@ -56,6 +59,7 @@ import {
   subscribeFirebaseAuth,
   updateCloudMemberStatus,
 } from '../lib/firebase';
+import {buildDailyAccessLog, rememberAccessLogSent} from '../utils/accessTracker';
 import type {User as FirebaseUser} from 'firebase/auth';
 
 const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
@@ -1242,12 +1246,29 @@ export function useBumsaStore() {
           members?: Member[];
           accounts?: StudentAccount[];
           adminNotifications?: AdminNotification[];
+          dailyAccessLogs?: DailyAccessLog[];
         };
         const remoteMembers = Array.isArray(remote.members) ? remote.members : [];
         const remoteAccounts = Array.isArray(remote.accounts) ? remote.accounts : [];
         const remoteNotifs = Array.isArray(remote.adminNotifications)
           ? remote.adminNotifications
           : [];
+        const remoteAccessLogs = Array.isArray(remote.dailyAccessLogs)
+          ? remote.dailyAccessLogs
+          : [];
+        if (remoteAccessLogs.length > 0) {
+          setDailyAccessLogs((prev) => {
+            const seen = new Set<string>();
+            const merged: DailyAccessLog[] = [];
+            for (const entry of [...remoteAccessLogs, ...prev]) {
+              if (!entry || !entry.id || seen.has(entry.id)) continue;
+              seen.add(entry.id);
+              merged.push(entry);
+            }
+            merged.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+            return merged.slice(0, 500);
+          });
+        }
 
         if (
           (remote.updatedAt ?? 0) === 0 &&
@@ -1383,7 +1404,10 @@ export function useBumsaStore() {
   const syncPrivateStateNowRef = useRef(syncPrivateStateNow);
   syncPrivateStateNowRef.current = syncPrivateStateNow;
 
-  // Firebase Firestore Cloud Sync state (persists student registrations across all phones, links, and rebuilds)
+  // Daily app access logs (strictly in memory for Grand Admin only)
+  const [dailyAccessLogs, setDailyAccessLogs] = useState<DailyAccessLog[]>([]);
+
+  // Firebase Firestore Cloud Sync state (persists student registrations & daily visits across all phones, links, and rebuilds)
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [cloudError, setCloudError] = useState<string>('');
   const [cloudLastSyncLabel, setCloudLastSyncLabel] = useState<string>('');
@@ -1391,7 +1415,8 @@ export function useBumsaStore() {
     members: number;
     accounts: number;
     notifications: number;
-  }>({members: 0, accounts: 0, notifications: 0});
+    accessLogs: number;
+  }>({members: 0, accounts: 0, notifications: 0, accessLogs: 0});
   const [cloudBusy, setCloudBusy] = useState<boolean>(false);
 
   useEffect(() => {
@@ -1402,6 +1427,66 @@ export function useBumsaStore() {
       }
     });
   }, []);
+
+  // Automatically log one daily app visit per visitor (and one if a guest signs into a student account).
+  useEffect(() => {
+    const logCurrentVisit = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      const {log, alreadyLoggedToday} = buildDailyAccessLog(currentUser, db.primaryAdminEmail);
+      if (alreadyLoggedToday) return;
+      rememberAccessLogSent(log.dateKey, log.id);
+
+      void fetch('/api/access-log', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          id: log.id,
+          dateKey: log.dateKey,
+          visitorType: log.visitorType,
+          visitorKey: log.visitorKey,
+          fullName: log.fullName,
+          email: log.email,
+          regNumber: log.regNumber,
+          program: log.program,
+          gender: log.gender,
+          deviceSummary: log.deviceSummary,
+          appMode: log.appMode,
+          accessedAtLabel: log.accessedAtLabel,
+          ...(activeAdminAuth ? {auth: activeAdminAuth} : {}),
+        }),
+      }).catch(() => {});
+
+      void recordDailyAccessToCloud(log).catch(() => {});
+
+      if (isAdminAuthenticated && adminSession?.isPrimaryAdmin) {
+        setDailyAccessLogs((prev) => {
+          if (prev.some((item) => item.id === log.id)) return prev;
+          return [log, ...prev].slice(0, 500);
+        });
+      }
+    };
+
+    const timer = window.setTimeout(logCurrentVisit, 600);
+    return () => window.clearTimeout(timer);
+  }, [currentUser, db.primaryAdminEmail, activeAdminAuth, isAdminAuthenticated, adminSession?.isPrimaryAdmin]);
+
+  const deleteAccessLog = useCallback(
+    (logId: string) => {
+      if (!isAdminAuthenticated || !adminSession?.isPrimaryAdmin) return;
+      setDailyAccessLogs((prev) => prev.filter((item) => item.id !== logId));
+      if (activeAdminAuth) {
+        void fetch('/api/admin/access-logs/delete', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({auth: activeAdminAuth, logId}),
+        }).catch(() => {});
+      }
+      if (isVerifiedGrandAdminUser(firebaseUser)) {
+        void deleteCloudAccessLog(logId).catch(() => {});
+      }
+    },
+    [isAdminAuthenticated, adminSession?.isPrimaryAdmin, activeAdminAuth, firebaseUser]
+  );
 
   const isCloudAdminVerified = isVerifiedGrandAdminUser(firebaseUser);
   const cloudStatus: 'connected' | 'needs_signin' | 'wrong_account' | 'offline' =
@@ -1434,7 +1519,7 @@ export function useBumsaStore() {
     await signOutFirebaseAdmin();
     setCloudLastSyncLabel('');
     setCloudError('');
-    setCloudSyncCounts({members: 0, accounts: 0, notifications: 0});
+    setCloudSyncCounts({members: 0, accounts: 0, notifications: 0, accessLogs: 0});
   }, []);
 
   const pushLocalRecordsToCloud = useCallback(async (): Promise<{
@@ -1581,6 +1666,21 @@ export function useBumsaStore() {
           const sliced = merged.slice(0, 200);
           if (JSON.stringify(sliced) === JSON.stringify(prev.adminNotifications)) return prev;
           return {...prev, adminNotifications: sliced};
+        });
+      },
+      onAccessLogs: (cloudLogs) => {
+        setCloudSyncCounts((prev) => ({...prev, accessLogs: cloudLogs.length}));
+        if (cloudLogs.length === 0) return;
+        setDailyAccessLogs((prev) => {
+          const seen = new Set<string>();
+          const merged: DailyAccessLog[] = [];
+          for (const entry of [...cloudLogs, ...prev]) {
+            if (!entry || !entry.id || seen.has(entry.id)) continue;
+            seen.add(entry.id);
+            merged.push(entry);
+          }
+          merged.sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+          return merged.slice(0, 500);
         });
       },
       onError: (err) => {
@@ -4258,5 +4358,7 @@ export function useBumsaStore() {
     connectCloudSync,
     disconnectCloudSync,
     pushLocalRecordsToCloud,
+    dailyAccessLogs,
+    deleteAccessLog,
   };
 }

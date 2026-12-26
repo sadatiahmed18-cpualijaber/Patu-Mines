@@ -408,6 +408,8 @@ export default function App() {
           onConnectCloudSync={store.connectCloudSync}
           onDisconnectCloudSync={store.disconnectCloudSync}
           onPushLocalToCloud={store.pushLocalRecordsToCloud}
+          dailyAccessLogs={store.dailyAccessLogs}
+          onDeleteAccessLog={store.deleteAccessLog}
           onNavigateHome={() => setActiveSection('overview')}
           onNavigateAccount={() => setActiveSection('account')}
         />

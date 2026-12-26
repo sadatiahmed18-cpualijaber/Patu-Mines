@@ -12,6 +12,7 @@ declare global {
 }
 
 const INSTALLED_STORAGE_KEY = 'bumsa_pwa_installed_v1';
+const INSTALLED_EVENT = 'bumsa-pwa-installed-changed';
 
 function readPersistedInstalled(): boolean {
   if (typeof window === 'undefined') return false;
@@ -31,6 +32,9 @@ function persistInstalledFlag(): void {
     window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
   } catch {
     // Ignore storage errors
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(INSTALLED_EVENT));
   }
 }
 
@@ -96,14 +100,32 @@ export function usePWAInstall() {
       setDeferredPrompt(null);
     };
 
+    const handleInstalledSync = () => {
+      if (readPersistedInstalled()) {
+        setIsInstalled(true);
+        window.__bumsaDeferredPrompt = null;
+        setDeferredPrompt(null);
+      }
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === INSTALLED_STORAGE_KEY && e.newValue === '1') {
+        handleInstalledSync();
+      }
+    };
+
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     window.addEventListener('bumsa-install-ready', handleInstallReady);
     window.addEventListener('appinstalled', handleAppInstalled);
+    window.addEventListener(INSTALLED_EVENT, handleInstalledSync);
+    window.addEventListener('storage', handleStorageChange);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('bumsa-install-ready', handleInstallReady);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      window.removeEventListener(INSTALLED_EVENT, handleInstalledSync);
+      window.removeEventListener('storage', handleStorageChange);
     };
   }, []);
 

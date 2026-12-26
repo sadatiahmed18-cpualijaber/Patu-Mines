@@ -153,6 +153,34 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    // Validation Blueprint: DailyAccessLog
+    function isValidDailyAccessLog(data) {
+      return data.keys().hasAll([
+          'id', 'dateKey', 'visitorType', 'visitorKey', 'fullName',
+          'deviceSummary', 'appMode', 'accessedAtLabel', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'dateKey', 'visitorType', 'visitorKey', 'fullName',
+          'email', 'regNumber', 'program', 'gender',
+          'deviceSummary', 'appMode', 'accessedAtLabel', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isBoundedString(data.dateKey, 10, 10) &&
+        data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.visitorType in ['student', 'admin', 'guest'] &&
+        isBoundedString(data.visitorKey, 3, 80) &&
+        data.visitorKey.matches('^[a-zA-Z0-9_\\-]+$') &&
+        isBoundedString(data.fullName, 2, 120) &&
+        (!('email' in data) || isValidEmail(data.email)) &&
+        isOptionalBoundedString(data, 'regNumber', 40) &&
+        isOptionalBoundedString(data, 'program', 120) &&
+        (!('gender' in data) || data.gender in ['Brother', 'Sister']) &&
+        isBoundedString(data.deviceSummary, 2, 120) &&
+        data.appMode in ['installed', 'browser'] &&
+        isBoundedString(data.accessedAtLabel, 4, 40) &&
+        data.createdAt is timestamp;
+    }
+
     // Member Registrations (strict PII isolation: public validated create, Grand Admin only read/list/update/delete)
     match /member_registrations/{regId} {
       allow get: if isValidId(regId) && isAdmin();
@@ -222,6 +250,19 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['read']);
       allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // Immutable Daily App Access Logs (strict PII isolation: Grand Admin only read/list/delete; no updates)
+    match /daily_access_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) &&
+        isValidDailyAccessLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().createdAt == request.time &&
+        (incoming().visitorType != 'admin' || isAdmin());
+      allow update: if false;
+      allow delete: if isValidId(logId) && isAdmin();
     }
 
     // Trusted Admin Allowlist (console-managed only)

@@ -94,6 +94,7 @@ interface ServerPrivateData {
   members: Array<Record<string, unknown>>;
   accounts: Array<Record<string, unknown>>;
   adminNotifications: Array<Record<string, unknown>>;
+  dailyAccessLogs: Array<Record<string, unknown>>;
   sistersAffairs: ServerSistersAffairs;
 }
 
@@ -130,6 +131,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
       members: [],
       accounts: [],
       adminNotifications: [],
+      dailyAccessLogs: [],
       sistersAffairs: createDefaultSistersAffairs(),
     },
   };
@@ -564,6 +566,7 @@ function loadEnvelope(): PersistedEnvelope {
             members: [],
             accounts: [],
             adminNotifications: [],
+            dailyAccessLogs: [],
             sistersAffairs: createDefaultSistersAffairs(),
           };
         } else {
@@ -591,6 +594,9 @@ function loadEnvelope(): PersistedEnvelope {
               : [],
             adminNotifications: Array.isArray(envelope.privateData.adminNotifications)
               ? envelope.privateData.adminNotifications
+              : [],
+            dailyAccessLogs: Array.isArray(envelope.privateData.dailyAccessLogs)
+              ? envelope.privateData.dailyAccessLogs
               : [],
             sistersAffairs:
               existingSisters && typeof existingSisters === 'object'
@@ -1565,7 +1571,83 @@ async function startServer() {
     });
   });
 
-  // Grand Admin-ONLY read of server-stored member database, accounts (no passwords), and notifications
+  // Record a daily app visit (public write, strictly read only by Grand Admin)
+  app.post('/api/access-log', (req, res) => {
+    const body = req.body as {
+      id?: unknown;
+      dateKey?: unknown;
+      visitorType?: unknown;
+      visitorKey?: unknown;
+      fullName?: unknown;
+      email?: unknown;
+      regNumber?: unknown;
+      program?: unknown;
+      gender?: unknown;
+      deviceSummary?: unknown;
+      appMode?: unknown;
+      accessedAtLabel?: unknown;
+      auth?: {email?: unknown; passcode?: unknown};
+    };
+
+    const id = safeText(body?.id, 128).replace(/[^a-zA-Z0-9_\-]/g, '');
+    const dateKey = safeText(body?.dateKey, 10);
+    const visitorKey = safeText(body?.visitorKey, 80).replace(/[^a-zA-Z0-9_\-]/g, '');
+    if (id.length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || visitorKey.length < 3) {
+      res.status(400).json({ok: false, error: 'Invalid access log payload.'});
+      return;
+    }
+
+    const existingLogs = Array.isArray(stateEnvelope.privateData.dailyAccessLogs)
+      ? stateEnvelope.privateData.dailyAccessLogs
+      : [];
+    if (existingLogs.some((item) => item.id === id)) {
+      res.json({ok: true, duplicate: true});
+      return;
+    }
+
+    const requestedType = safeText(body?.visitorType, 20);
+    const canClaimAdmin =
+      requestedType === 'admin' && isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig);
+    const visitorType = canClaimAdmin
+      ? 'admin'
+      : requestedType === 'guest'
+        ? 'guest'
+        : 'student';
+
+    const emailRaw = safeText(body?.email, 160).toLowerCase();
+    const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw);
+    const genderRaw = safeText(body?.gender, 20);
+
+    const record: Record<string, unknown> = {
+      id,
+      dateKey,
+      visitorType,
+      visitorKey,
+      fullName: safeText(body?.fullName, 120) || 'Guest Visitor',
+      deviceSummary: safeText(body?.deviceSummary, 120) || 'Web · Browser',
+      appMode: body?.appMode === 'installed' ? 'installed' : 'browser',
+      accessedAtLabel: safeText(body?.accessedAtLabel, 40) || dateKey,
+      createdAtMs: Date.now(),
+    };
+    if (emailValid) record.email = emailRaw;
+    const regNumber = safeText(body?.regNumber, 40);
+    if (regNumber) record.regNumber = regNumber;
+    const program = safeText(body?.program, 120);
+    if (program) record.program = program;
+    if (genderRaw === 'Brother' || genderRaw === 'Sister') record.gender = genderRaw;
+
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        dailyAccessLogs: [record, ...existingLogs].slice(0, 500),
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.json({ok: true});
+  });
+
+  // Grand Admin-ONLY read of server-stored member database, accounts (no passwords), notifications, and daily access logs
   app.post('/api/admin/private-state', (req, res) => {
     const body = req.body as {auth?: {email?: unknown; passcode?: unknown}};
     if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
@@ -1580,7 +1662,36 @@ async function startServer() {
       members: stateEnvelope.privateData.members,
       accounts: stateEnvelope.privateData.accounts.map(stripAccountPassword),
       adminNotifications: stateEnvelope.privateData.adminNotifications,
+      dailyAccessLogs: Array.isArray(stateEnvelope.privateData.dailyAccessLogs)
+        ? stateEnvelope.privateData.dailyAccessLogs
+        : [],
     });
+  });
+
+  // Grand Admin-ONLY deletion of a daily access log entry
+  app.post('/api/admin/access-logs/delete', (req, res) => {
+    const body = req.body as {auth?: {email?: unknown; passcode?: unknown}; logId?: unknown};
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Not authorized. Grand Admin access required.'});
+      return;
+    }
+    const logId = safeText(body?.logId, 128);
+    if (!logId) {
+      res.status(400).json({ok: false, error: 'Missing log ID.'});
+      return;
+    }
+    const existingLogs = Array.isArray(stateEnvelope.privateData.dailyAccessLogs)
+      ? stateEnvelope.privateData.dailyAccessLogs
+      : [];
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        dailyAccessLogs: existingLogs.filter((item) => item.id !== logId),
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.json({ok: true});
   });
 
   // Grand Admin-ONLY sync for member/account approvals, edits, deletions, and notification reads

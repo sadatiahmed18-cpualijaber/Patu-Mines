@@ -23,7 +23,13 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import type { AdminNotification, Member, MemberStatus, StudentAccount } from '../types/bumsa';
+import type {
+  AdminNotification,
+  DailyAccessLog,
+  Member,
+  MemberStatus,
+  StudentAccount,
+} from '../types/bumsa';
 
 const GRAND_ADMIN_EMAIL = 'bategasadati10@gmail.com';
 
@@ -387,10 +393,73 @@ export async function markCloudNotifRead(notifId: string): Promise<void> {
   }
 }
 
+export async function recordDailyAccessToCloud(
+  log: DailyAccessLog
+): Promise<{ ok: boolean }> {
+  const path = 'daily_access_logs';
+  try {
+    const id = sanitizeId(log.id, 'gst');
+    const dateKey = /^\d{4}-\d{2}-\d{2}$/.test(log.dateKey)
+      ? log.dateKey
+      : new Date().toISOString().slice(0, 10);
+    const visitorKey = sanitizeId(log.visitorKey, 'dev').slice(0, 80);
+    const canClaimAdmin =
+      log.visitorType === 'admin' && isVerifiedGrandAdminUser(auth.currentUser);
+    const visitorType: 'student' | 'admin' | 'guest' = canClaimAdmin
+      ? 'admin'
+      : log.visitorType === 'guest'
+        ? 'guest'
+        : 'student';
+
+    const payload: Record<string, unknown> = {
+      id,
+      dateKey,
+      visitorType,
+      visitorKey,
+      fullName: clampStr(log.fullName, 120, 'Guest Visitor'),
+      deviceSummary: clampStr(log.deviceSummary, 120, 'Web · Browser'),
+      appMode: log.appMode === 'installed' ? 'installed' : 'browser',
+      accessedAtLabel: clampStr(log.accessedAtLabel, 40, dateKey),
+      createdAt: serverTimestamp(),
+    };
+
+    if (payload.fullName && String(payload.fullName).length < 2) {
+      payload.fullName = 'Guest Visitor';
+    }
+    if (log.email && EMAIL_REGEX.test(log.email.trim().toLowerCase())) {
+      payload.email = clampStr(log.email.trim().toLowerCase(), 160);
+    }
+    if (log.regNumber) payload.regNumber = clampStr(log.regNumber, 40);
+    if (log.program) payload.program = clampStr(log.program, 120);
+    if (log.gender === 'Brother' || log.gender === 'Sister') payload.gender = log.gender;
+
+    await setDoc(doc(db, path, id), payload);
+    return { ok: true };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    // Deterministic daily IDs may already exist on repeat visits (update is forbidden).
+    if (msg.includes('permission-denied') || msg.includes('already exists')) {
+      return { ok: false };
+    }
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteCloudAccessLog(logId: string): Promise<void> {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
+  const path = `daily_access_logs/${logId}`;
+  try {
+    await deleteDoc(doc(db, 'daily_access_logs', sanitizeId(logId, 'gst')));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
 export function subscribeCloudRegistrationsForAdmin(callbacks: {
   onMembers: (members: Member[]) => void;
   onAccounts: (accounts: StudentAccount[]) => void;
   onNotifications: (notifications: AdminNotification[]) => void;
+  onAccessLogs?: (logs: DailyAccessLog[]) => void;
   onError?: (err: Error) => void;
 }): () => void {
   if (!isVerifiedGrandAdminUser(auth.currentUser)) {
@@ -542,9 +611,61 @@ export function subscribeCloudRegistrationsForAdmin(callbacks: {
     }
   );
 
+  let unsubAccessLogs: (() => void) | null = null;
+  if (callbacks.onAccessLogs) {
+    const accessLogsQuery = query(
+      collection(db, 'daily_access_logs'),
+      orderBy('createdAt', 'desc'),
+      limit(300)
+    );
+    unsubAccessLogs = onSnapshot(
+      accessLogsQuery,
+      (snapshot) => {
+        const list: DailyAccessLog[] = snapshot.docs.map((d) => {
+          const data = d.data();
+          const createdMs =
+            data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Date.now();
+          return {
+            id: String(data.id || d.id),
+            dateKey: String(data.dateKey || new Date(createdMs).toISOString().slice(0, 10)),
+            visitorType:
+              data.visitorType === 'admin'
+                ? 'admin'
+                : data.visitorType === 'student'
+                  ? 'student'
+                  : 'guest',
+            visitorKey: String(data.visitorKey || ''),
+            fullName: String(data.fullName || 'Guest Visitor'),
+            email: typeof data.email === 'string' ? data.email : undefined,
+            regNumber: typeof data.regNumber === 'string' ? data.regNumber : undefined,
+            program: typeof data.program === 'string' ? data.program : undefined,
+            gender:
+              data.gender === 'Sister' || data.gender === 'Brother' ? data.gender : undefined,
+            deviceSummary: String(data.deviceSummary || 'Web · Browser'),
+            appMode: data.appMode === 'installed' ? 'installed' : 'browser',
+            accessedAtLabel: String(
+              data.accessedAtLabel ||
+                formatCloudTimestamp(data.createdAt, new Date(createdMs).toISOString().slice(0, 16))
+            ),
+            createdAtMs: createdMs,
+          };
+        });
+        callbacks.onAccessLogs?.(list);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'daily_access_logs');
+        } catch (wrapped) {
+          callbacks.onError?.(wrapped as Error);
+        }
+      }
+    );
+  }
+
   return () => {
     unsubMembers();
     unsubAccounts();
     unsubNotifs();
+    if (unsubAccessLogs) unsubAccessLogs();
   };
 }

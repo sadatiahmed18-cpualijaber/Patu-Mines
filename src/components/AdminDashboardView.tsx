@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
+  Activity,
   ArrowDown,
   ArrowUp,
   Award,
@@ -27,9 +28,11 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Trash2,
   Upload,
   UserPlus,
+  Users,
   Video,
   X,
 } from 'lucide-react';
@@ -46,6 +49,7 @@ import {
   AnnouncementCategory,
   BumsaEvent,
   CampusBrandingConfig,
+  DailyAccessLog,
   DailyReminder,
   DelegatedAdminRecord,
   EventCategory,
@@ -70,6 +74,7 @@ import {
   getCurrentTermLeaders,
   resolveAnnouncementLeaders,
 } from '../utils/leadershipHelpers';
+import {getKampalaDateInfo} from '../utils/accessTracker';
 
 interface AdminDashboardViewProps {
   db: BumsaDatabaseState;
@@ -194,11 +199,13 @@ interface AdminDashboardViewProps {
     busy: boolean;
     error: string;
     lastSyncLabel: string;
-    counts: {members: number; accounts: number; notifications: number};
+    counts: {members: number; accounts: number; notifications: number; accessLogs?: number};
   };
   onConnectCloudSync?: () => Promise<{ok: boolean; email?: string; error?: string}>;
   onDisconnectCloudSync?: () => Promise<void>;
   onPushLocalToCloud?: () => Promise<{ok: boolean; message: string}>;
+  dailyAccessLogs?: DailyAccessLog[];
+  onDeleteAccessLog?: (logId: string) => void;
   onNavigateHome?: () => void;
   onNavigateAccount?: () => void;
 }
@@ -206,6 +213,7 @@ interface AdminDashboardViewProps {
 type AdminTab =
   | 'overview'
   | 'members'
+  | 'dailyaccess'
   | 'events'
   | 'donations'
   | 'livefeed'
@@ -267,6 +275,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onConnectCloudSync,
   onDisconnectCloudSync,
   onPushLocalToCloud,
+  dailyAccessLogs = [],
+  onDeleteAccessLog,
   onNavigateHome,
   onNavigateAccount,
 }) => {
@@ -291,6 +301,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [syncingStudents, setSyncingStudents] = useState(false);
   const [copiedStudentField, setCopiedStudentField] = useState<string | null>(null);
   const [lastSyncBanner, setLastSyncBanner] = useState<string>('');
+  const [accessDateFilter, setAccessDateFilter] = useState<string>(() => getKampalaDateInfo().dateKey);
+  const [accessTypeFilter, setAccessTypeFilter] = useState<'all' | 'student' | 'guest' | 'installed'>('all');
+  const [accessSearch, setAccessSearch] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -920,6 +933,63 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setSyncingStudents(false);
   };
 
+  const todayDateKey = getKampalaDateInfo().dateKey;
+  const sortedAccessLogs = [...dailyAccessLogs].sort(
+    (a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0)
+  );
+  const todayAccessLogs = sortedAccessLogs.filter((l) => l.dateKey === todayDateKey);
+  const todayStudentsCount = todayAccessLogs.filter((l) => l.visitorType === 'student').length;
+  const todayGuestsCount = todayAccessLogs.filter((l) => l.visitorType === 'guest').length;
+  const todayInstalledCount = todayAccessLogs.filter((l) => l.appMode === 'installed').length;
+  const availableAccessDates = Array.from(
+    new Set([todayDateKey, ...sortedAccessLogs.map((l) => l.dateKey)])
+  ).sort((a, b) => b.localeCompare(a));
+
+  const filteredAccessLogs = sortedAccessLogs.filter((entry) => {
+    if (accessDateFilter !== 'all' && entry.dateKey !== accessDateFilter) return false;
+    if (accessTypeFilter === 'student' && entry.visitorType !== 'student') return false;
+    if (accessTypeFilter === 'guest' && entry.visitorType !== 'guest') return false;
+    if (accessTypeFilter === 'installed' && entry.appMode !== 'installed') return false;
+    const q = accessSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      entry.fullName.toLowerCase().includes(q) ||
+      (entry.email || '').toLowerCase().includes(q) ||
+      (entry.regNumber || '').toLowerCase().includes(q) ||
+      (entry.program || '').toLowerCase().includes(q) ||
+      entry.deviceSummary.toLowerCase().includes(q) ||
+      entry.dateKey.toLowerCase().includes(q)
+    );
+  });
+
+  const handleExportAccessCsv = () => {
+    const csvEscape = (value: string) => {
+      const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const header = ['Date', 'Time (EAT)', 'Visitor Type', 'Name', 'Reg Number', 'Email', 'Program', 'Gender', 'App Mode', 'Device'];
+    const rows = filteredAccessLogs.map((entry) => [
+      entry.dateKey,
+      entry.accessedAtLabel,
+      entry.visitorType,
+      entry.fullName,
+      entry.regNumber || '',
+      entry.email || '',
+      entry.program || '',
+      entry.gender || '',
+      entry.appMode === 'installed' ? 'Installed App' : 'Browser',
+      entry.deviceSummary,
+    ]);
+    const csv = [header, ...rows].map((row) => row.map(csvEscape).join(',')).join('\n');
+    const blob = new Blob([csv], {type: 'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `bumsa-daily-access-${accessDateFilter === 'all' ? 'all-days' : accessDateFilter}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -977,6 +1047,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 : 'Overview & Security',
             ],
             ['members', `Members DB (${db.members.length})`],
+            ['dailyaccess', `Daily Access (${todayAccessLogs.length})`],
             ['donations', `Donations DB (${db.donations.length})`],
             ['livefeed', `Live Feed & WhatsApp (${db.liveFeed.length})`],
             ['events', `Events (${db.events.length})`],
@@ -1032,6 +1103,34 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 {unifiedStudents.length}
               </p>
             </div>
+          </div>
+
+          {/* Daily App Access Summary Shortcut */}
+          <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center shrink-0">
+                <Activity className="w-5 h-5 text-[#14532D] dark:text-emerald-400" />
+              </div>
+              <div>
+                <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                  Daily App Access ({todayDateKey})
+                </h2>
+                <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
+                  <strong>{todayAccessLogs.length}</strong> visitor(s) today ·{' '}
+                  <strong>{todayStudentsCount}</strong> signed-in student(s) ·{' '}
+                  <strong>{todayGuestsCount}</strong> guest(s) ·{' '}
+                  <strong>{todayInstalledCount}</strong> on installed app
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('dailyaccess')}
+              className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              <Users className="w-3.5 h-3.5" />
+              View Daily Visitors
+            </button>
           </div>
 
           {/* Simplified One-Stop Registered Students & Details Directory */}
@@ -1705,6 +1804,233 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </section>
           </div>
+        </div>
+      )}
+
+      {/* TAB: Daily App Access Tracker (Grand Admin Only) */}
+      {activeTab === 'dailyaccess' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Total Visitors Today</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-[#14532D] dark:text-emerald-400 mt-1">
+                {todayAccessLogs.length}
+              </p>
+            </div>
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Signed-In Students Today</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-1">
+                {todayStudentsCount}
+              </p>
+            </div>
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Guest Visitors Today</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-amber-700 dark:text-amber-400 mt-1">
+                {todayGuestsCount}
+              </p>
+            </div>
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Installed App Users Today</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-sky-700 dark:text-sky-400 mt-1">
+                {todayInstalledCount}
+              </p>
+            </div>
+          </div>
+
+          <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                  Daily App Access Log (Grand Admin Only)
+                </h2>
+                <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                  Tracks signed-in students and guest devices who open the BUMSA platform each day
+                  (Uganda EAT). Strictly private to the Grand Admin.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {onSyncMembers && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshStudentsNow()}
+                    disabled={syncingStudents}
+                    className="px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingStudents ? 'animate-spin' : ''}`} />
+                    {syncingStudents ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleExportAccessCsv}
+                  disabled={filteredAccessLogs.length === 0}
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-stone-50 dark:hover:bg-zinc-800 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Download CSV
+                </button>
+              </div>
+            </div>
+
+            {cloudSyncState && cloudSyncState.status !== 'connected' && (
+              <div className="rounded-xl border border-sky-200 dark:border-sky-800/70 bg-sky-50/80 dark:bg-sky-950/30 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-sky-900 dark:text-sky-200 leading-relaxed">
+                  Connect Google Cloud with <strong>{db.primaryAdminEmail}</strong> to stream live
+                  daily visitor logs from every phone and installed app worldwide.
+                </p>
+                {onConnectCloudSync && (
+                  <button
+                    type="button"
+                    disabled={cloudSyncState.busy || cloudSyncState.status === 'offline'}
+                    onClick={() => void onConnectCloudSync()}
+                    className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold shrink-0 disabled:opacity-60"
+                  >
+                    {cloudSyncState.busy ? 'Connecting...' : 'Connect Google Cloud'}
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+              <div className="md:col-span-3">
+                <select
+                  value={accessDateFilter}
+                  onChange={(e) => setAccessDateFilter(e.target.value)}
+                  aria-label="Filter by date"
+                  className="w-full px-3 py-2.5 rounded-xl border border-stone-300 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-medium"
+                >
+                  <option value={todayDateKey}>Today ({todayDateKey})</option>
+                  <option value="all">All Recorded Days ({sortedAccessLogs.length})</option>
+                  {availableAccessDates
+                    .filter((d) => d !== todayDateKey)
+                    .map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="md:col-span-3">
+                <select
+                  value={accessTypeFilter}
+                  onChange={(e) =>
+                    setAccessTypeFilter(e.target.value as 'all' | 'student' | 'guest' | 'installed')
+                  }
+                  aria-label="Filter by visitor type"
+                  className="w-full px-3 py-2.5 rounded-xl border border-stone-300 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-medium"
+                >
+                  <option value="all">All Visitors</option>
+                  <option value="student">Signed-In Students</option>
+                  <option value="guest">Guest Visitors</option>
+                  <option value="installed">Installed App Only</option>
+                </select>
+              </div>
+              <div className="md:col-span-6 relative">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={accessSearch}
+                  onChange={(e) => setAccessSearch(e.target.value)}
+                  placeholder="Search by name, reg. number, email, program, or device..."
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border border-stone-300 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs"
+                />
+              </div>
+            </div>
+
+            {filteredAccessLogs.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-stone-300 dark:border-zinc-700 p-8 text-center space-y-1">
+                <p className="text-sm font-medium text-stone-700 dark:text-zinc-200">
+                  No access logs match this filter yet.
+                </p>
+                <p className="text-xs text-stone-500 dark:text-zinc-400">
+                  Each student or visitor is recorded automatically once per day when they open the
+                  app while online.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-stone-200 dark:border-zinc-800 text-[11px] font-semibold text-stone-500 dark:text-zinc-400">
+                      <th className="py-2.5 pr-4">Visitor</th>
+                      <th className="py-2.5 pr-4">Student Details</th>
+                      <th className="py-2.5 pr-4">Device &amp; Mode</th>
+                      <th className="py-2.5 pr-4">Time (EAT)</th>
+                      {onDeleteAccessLog && <th className="py-2.5 text-right">Action</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100 dark:divide-zinc-800/70 text-xs">
+                    {filteredAccessLogs.map((entry) => (
+                      <tr key={entry.id} className="hover:bg-stone-50/70 dark:hover:bg-zinc-900/40">
+                        <td className="py-3 pr-4 align-top">
+                          <div className="font-semibold text-stone-950 dark:text-white">
+                            {entry.fullName}
+                          </div>
+                          <span
+                            className={`inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                              entry.visitorType === 'admin'
+                                ? 'bg-emerald-100 text-[#14532D] dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : entry.visitorType === 'student'
+                                  ? 'bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-300'
+                                  : 'bg-stone-100 text-stone-700 dark:bg-zinc-800 dark:text-zinc-300'
+                            }`}
+                          >
+                            {entry.visitorType === 'admin'
+                              ? 'Grand Admin'
+                              : entry.visitorType === 'student'
+                                ? 'Signed-In Student'
+                                : 'Guest Visitor'}
+                          </span>
+                        </td>
+                        <td className="py-3 pr-4 align-top text-stone-700 dark:text-zinc-300">
+                          {entry.visitorType === 'guest' ? (
+                            <span className="text-stone-400 dark:text-zinc-500">Not signed in</span>
+                          ) : (
+                            <div className="space-y-0.5">
+                              {entry.regNumber && (
+                                <p className="font-mono-tabular font-medium text-stone-900 dark:text-zinc-100">
+                                  {entry.regNumber}
+                                </p>
+                              )}
+                              {entry.email && <p>{entry.email}</p>}
+                              {entry.program && (
+                                <p className="text-[11px] text-stone-500 dark:text-zinc-400">
+                                  {entry.program}
+                                  {entry.gender ? ` · ${entry.gender}` : ''}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 pr-4 align-top">
+                          <div className="flex items-center gap-1.5 text-stone-800 dark:text-zinc-200">
+                            <Smartphone className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                            <span>{entry.deviceSummary}</span>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 align-top font-mono-tabular text-stone-600 dark:text-zinc-300 whitespace-nowrap">
+                          {entry.accessedAtLabel}
+                        </td>
+                        {onDeleteAccessLog && (
+                          <td className="py-3 text-right align-top">
+                            <button
+                              type="button"
+                              onClick={() => onDeleteAccessLog(entry.id)}
+                              className="p-1.5 rounded-lg text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                              aria-label="Delete access log"
+                              title="Remove log entry"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
       )}
 

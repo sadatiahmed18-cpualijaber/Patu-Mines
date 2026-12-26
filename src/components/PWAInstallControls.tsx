@@ -296,6 +296,7 @@ export const AppUpdateControl: React.FC<AppUpdateControlProps> = ({
   variant = 'sidebar',
   onForceSync,
 }) => {
+  const {isInstalled} = usePWAInstall();
   const isOnline = useOnlineStatus();
   const [autoUpdate, setAutoUpdate] = useState<boolean>(() => readAutoUpdatePref());
   const [status, setStatus] = useState<'idle' | 'updating' | 'done' | 'offline'>('idle');
@@ -310,6 +311,8 @@ export const AppUpdateControl: React.FC<AppUpdateControlProps> = ({
       window.removeEventListener('storage', syncPref);
     };
   }, []);
+
+  if (!isInstalled) return null;
 
   const handleToggleAutoUpdate = () => {
     const next = !autoUpdate;

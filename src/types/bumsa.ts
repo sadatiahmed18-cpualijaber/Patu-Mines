@@ -226,6 +226,22 @@ export interface AdminNotification {
   emailError?: string;
 }
 
+export interface DailyAccessLog {
+  id: string;
+  dateKey: string;
+  visitorType: 'student' | 'admin' | 'guest';
+  visitorKey: string;
+  fullName: string;
+  email?: string;
+  regNumber?: string;
+  program?: string;
+  gender?: MemberGender;
+  deviceSummary: string;
+  appMode: 'installed' | 'browser';
+  accessedAtLabel: string;
+  createdAtMs: number;
+}
+
 export interface EmailNotificationRecord {
   id: string;
   recipientEmail: string;
