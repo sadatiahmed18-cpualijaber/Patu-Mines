@@ -335,9 +335,15 @@ function normalizeWhatsappAndFeedAttribution(
 
   const nextGroups = whatsappGroups.map((grp) => {
     const digits = (grp.adminPhone ?? '').replace(/\D/g, '');
-    if (!digits || digits === '256756390118' || digits === '0756390118') {
+    if (
+      !digits ||
+      digits === '256756390118' ||
+      digits === '0756390118' ||
+      digits === '256754334215' ||
+      digits === '0754334215'
+    ) {
       changed = true;
-      return {...grp, adminPhone: '256754334215'};
+      return {...grp, adminPhone: '256752637862'};
     }
     return grp;
   });
@@ -1058,7 +1064,7 @@ function buildWelcomeEmailRecord(
     `Registered Email: ${recipientEmail}`,
     `Timestamp: ${sentAt}`,
     '',
-    'BUMSA Nagongera Office has recorded your registration and will review your membership details shortly. You may now access the Holy Quran audio library (online & offline), Qibla direction, Islamic calendar, Live Campus Feed, and BUMSA WhatsApp community groups (0754334215) in the portal.',
+    'BUMSA Nagongera Office has recorded your registration and will review your membership details shortly. You may now access the Holy Quran audio library (online & offline), Qibla direction, Islamic calendar, Live Campus Feed, and BUMSA WhatsApp community groups (+256752637862) in the portal.',
     '',
     'JazakAllahu Khayran,',
     'BUMSA Nagongera Campus Administration',
@@ -2261,7 +2267,7 @@ export function useBumsaStore() {
         return {
           ok: false,
           error:
-            'You have reached the 2-time limit for student self-edits. For a 3rd edit, please contact BUMSA Nagongera Office (0754334215) to update your record.',
+            'You have reached the 2-time limit for student self-edits. For a 3rd edit, please contact BUMSA Nagongera Office (+256752637862) to update your record.',
         };
       }
 
@@ -3602,10 +3608,10 @@ export function useBumsaStore() {
               `Payment Method: ${created.method}`,
               `Reference: ${created.reference || 'Pending Confirmation'}`,
               `Date: ${created.date}`,
-              `Official Payment & WhatsApp Line: 0754334215 (+256 754 334 215)`,
+              `Official Payment & WhatsApp Line: +256752637862 (0752637862)`,
               `Recorded: ${sentAt}`,
               '',
-              'May Allah reward your generosity abundantly. For instant receipt confirmation on WhatsApp, message 0754334215.',
+              'May Allah reward your generosity abundantly. For instant receipt confirmation on WhatsApp, message +256752637862.',
               '',
               'BUMSA Nagongera Campus Treasury',
             ].join('\n'),

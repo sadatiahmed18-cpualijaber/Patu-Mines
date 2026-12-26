@@ -363,7 +363,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         <footer className="w-full max-w-[1280px] mx-auto px-4 sm:px-8 pb-8 pt-4 border-t border-stone-200/80 dark:border-zinc-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-zinc-400">
           <p>
             BUMSA Nagongera Campus · Busitema University · Official line:{' '}
-            <span className="font-mono-tabular font-medium">0754334215</span>
+            <span className="font-mono-tabular font-medium">+256752637862</span>
           </p>
           {!isAdminAuthenticated && (
             <button

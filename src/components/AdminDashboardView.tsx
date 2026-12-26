@@ -2263,6 +2263,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </h2>
               <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
                 Verify Mobile Money / Bank transactions and download official treasury ledgers.
+                Official Treasury &amp; Collections line:{' '}
+                <span className="font-mono-tabular font-semibold text-[#14532D] dark:text-emerald-400">
+                  +256752637862
+                </span>
+                .
               </p>
             </div>
             <button
@@ -2917,7 +2922,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 onAddWhatsappGroup({
                   name: waNewName.trim(),
                   audience: waNewAudience,
-                  adminPhone: '256754334215',
+                  adminPhone: '256752637862',
                   inviteUrl: check.normalized,
                   linkUpdatedAt: check.normalized ? new Date().toISOString() : undefined,
                   description:

@@ -135,10 +135,13 @@ function createDefaultEnvelope(): PersistedEnvelope {
   };
 }
 
+const DEFAULT_SISTERS_WHATSAPP_INVITE_URL =
+  'https://chat.whatsapp.com/LabRY3NOpt84MZFI5DnugS?s=cl&p=a&iam=2';
+
 function createDefaultSistersAffairs(): ServerSistersAffairs {
   return {
-    whatsappInviteUrl: '',
-    whatsappLinkUpdatedAt: undefined,
+    whatsappInviteUrl: DEFAULT_SISTERS_WHATSAPP_INVITE_URL,
+    whatsappLinkUpdatedAt: new Date().toISOString(),
     shekhatEmail: '',
     shekhatPasscode: '',
     viceShekhatEmail: '',
@@ -456,9 +459,15 @@ function normalizeServerWhatsappAndFeed(
     let updated: Record<string, unknown> = rec;
     const rawPhone = typeof rec.adminPhone === 'string' ? rec.adminPhone : '';
     const digits = rawPhone.replace(/\D/g, '');
-    if (!digits || digits === '256756390118' || digits === '0756390118') {
+    if (
+      !digits ||
+      digits === '256756390118' ||
+      digits === '0756390118' ||
+      digits === '256754334215' ||
+      digits === '0754334215'
+    ) {
       changed = true;
-      updated = {...updated, adminPhone: '256754334215'};
+      updated = {...updated, adminPhone: '256752637862'};
     }
     const rawInvite = typeof rec.inviteUrl === 'string' ? rec.inviteUrl.trim() : '';
     if (rawInvite) {
@@ -560,6 +569,15 @@ function loadEnvelope(): PersistedEnvelope {
         } else {
           const existingSisters = envelope.privateData.sistersAffairs;
           const defaults = createDefaultSistersAffairs();
+          let privateMutated = false;
+          const existingWaUrl =
+            existingSisters && typeof existingSisters.whatsappInviteUrl === 'string'
+              ? existingSisters.whatsappInviteUrl.trim()
+              : '';
+          const shouldBackfillWaUrl = !existingWaUrl;
+          if (existingSisters && typeof existingSisters === 'object' && shouldBackfillWaUrl) {
+            privateMutated = true;
+          }
           envelope.privateData = {
             updatedAt:
               typeof envelope.privateData.updatedAt === 'number'
@@ -577,12 +595,12 @@ function loadEnvelope(): PersistedEnvelope {
             sistersAffairs:
               existingSisters && typeof existingSisters === 'object'
                 ? {
-                    whatsappInviteUrl:
-                      typeof existingSisters.whatsappInviteUrl === 'string'
-                        ? existingSisters.whatsappInviteUrl
-                        : '',
-                    whatsappLinkUpdatedAt:
-                      typeof existingSisters.whatsappLinkUpdatedAt === 'string'
+                    whatsappInviteUrl: shouldBackfillWaUrl
+                      ? DEFAULT_SISTERS_WHATSAPP_INVITE_URL
+                      : existingWaUrl,
+                    whatsappLinkUpdatedAt: shouldBackfillWaUrl
+                      ? new Date().toISOString()
+                      : typeof existingSisters.whatsappLinkUpdatedAt === 'string'
                         ? existingSisters.whatsappLinkUpdatedAt
                         : undefined,
                     shekhatEmail:
@@ -611,19 +629,23 @@ function loadEnvelope(): PersistedEnvelope {
                             typeof p.authorName === 'string' &&
                             p.authorName.trim().toLowerCase() === 'nambeherwa sharifah'
                           ) {
-                            mutated = true;
+                            privateMutated = true;
                             return {...p, authorName: 'Nambehera Sharifah'};
                           }
                           return p;
                         })
                       : defaults.posts,
-                    updatedAt:
-                      typeof existingSisters.updatedAt === 'number'
+                    updatedAt: shouldBackfillWaUrl
+                      ? Date.now()
+                      : typeof existingSisters.updatedAt === 'number'
                         ? existingSisters.updatedAt
                         : 0,
                   }
                 : defaults,
           };
+          if (mutated || privateMutated) {
+            saveEnvelope(envelope);
+          }
         }
         return envelope;
       }
@@ -1691,7 +1713,7 @@ async function startServer() {
       regNumber: 'BU/TEST/0001',
       gender: 'Brother',
       email: cfg.recipientEmail,
-      phone: '0754334215',
+      phone: '+256752637862',
       faculty: 'Faculty of Science & Education',
       program: 'BUMSA Portal Verification',
       yearOfStudy: 'Year 1',

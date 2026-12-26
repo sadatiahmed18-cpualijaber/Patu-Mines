@@ -62,7 +62,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
 
   const sendBumsaPaymentNotification = async (created: Donation) => {
     const title = 'BUMSA Nagongera — Payment Recorded';
-    const body = `JazakAllahu Khayran! Receipt ${created.receiptCode} for UGX ${created.amountUgx.toLocaleString()} (${created.category}) via ${created.method} has been received. Inquiries: ${BUMSA_OFFICIAL_PHONE_LOCAL}.`;
+    const body = `JazakAllahu Khayran! Receipt ${created.receiptCode} for UGX ${created.amountUgx.toLocaleString()} (${created.category}) via ${created.method} has been received. Inquiries: ${BUMSA_OFFICIAL_PHONE_DISPLAY}.`;
     try {
       if (typeof window === 'undefined' || !('Notification' in window)) return;
       let perm = Notification.permission;
@@ -97,11 +97,11 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
     `Method: ${d.method}\n` +
     `Ref: ${d.reference}\n` +
     `Date: ${d.date}\n` +
-    `Official Payment & WhatsApp: ${BUMSA_OFFICIAL_PHONE_LOCAL}`;
+    `Official Payment & WhatsApp: ${BUMSA_OFFICIAL_PHONE_DISPLAY}`;
 
   const handleCopyPhone = async () => {
     try {
-      await navigator.clipboard.writeText(BUMSA_OFFICIAL_PHONE_LOCAL);
+      await navigator.clipboard.writeText(BUMSA_OFFICIAL_PHONE_DISPLAY);
       setCopiedPhone(true);
       window.setTimeout(() => setCopiedPhone(false), 2000);
     } catch {
@@ -164,7 +164,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
             Support Busitema University Nagongera Campus Mosque, Ramadan Iftar, and Student Welfare
             funds. Official payment &amp; WhatsApp line:{' '}
             <span className="font-mono-tabular font-semibold text-[#14532D] dark:text-emerald-400">
-              {BUMSA_OFFICIAL_PHONE_LOCAL}
+              {BUMSA_OFFICIAL_PHONE_DISPLAY}
             </span>
             .
           </p>
@@ -380,7 +380,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
                     className="px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
-                    Confirm Receipt on WhatsApp ({BUMSA_OFFICIAL_PHONE_LOCAL})
+                    Confirm Receipt on WhatsApp ({BUMSA_OFFICIAL_PHONE_DISPLAY})
                     <ExternalLink className="w-3 h-3" />
                   </a>
                   <button
@@ -425,7 +425,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
             <div className="flex items-center justify-between gap-2">
               <p className="font-mono-tabular text-xl font-bold text-stone-950 dark:text-white flex items-center gap-2">
                 <Phone className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-                {BUMSA_OFFICIAL_PHONE_LOCAL}
+                {BUMSA_OFFICIAL_PHONE_DISPLAY}
               </p>
               <button
                 type="button"
@@ -437,7 +437,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
               </button>
             </div>
             <p className="text-[11px] text-stone-600 dark:text-zinc-300 font-mono-tabular">
-              International: {BUMSA_OFFICIAL_PHONE_DISPLAY}
+              Local: {BUMSA_OFFICIAL_PHONE_LOCAL}
             </p>
             <a
               href={`https://wa.me/${BUMSA_OFFICIAL_WHATSAPP_DIGITS}?text=${encodeURIComponent('Assalamu Alaikum! I would like to confirm my Sadaqah / Charity contribution to BUMSA Nagongera.')}`}
@@ -446,7 +446,7 @@ export const DonationsView: React.FC<DonationsViewProps> = ({
               className="w-full py-2 px-3.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5"
             >
               <MessageCircle className="w-3.5 h-3.5" />
-              Connect on WhatsApp ({BUMSA_OFFICIAL_PHONE_LOCAL})
+              Connect on WhatsApp ({BUMSA_OFFICIAL_PHONE_DISPLAY})
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>

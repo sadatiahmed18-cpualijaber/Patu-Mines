@@ -1119,7 +1119,7 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
             <div className="px-5 py-3.5 sm:px-7 border-t border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/60 text-xs text-stone-600 dark:text-zinc-300 leading-relaxed">
               You have used both allowed student edits (2/2). To make a 3rd edit or correction to
               your account and BUMSA database record, please contact BUMSA Nagongera Office (
-              <span className="font-semibold">0754334215</span>).
+              <span className="font-semibold">+256752637862</span>).
             </div>
           )}
         </section>
