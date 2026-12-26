@@ -42,6 +42,21 @@ import {
   StudentAccount,
   WhatsappGroup,
 } from '../types/bumsa';
+import {
+  deleteCloudAccount,
+  deleteCloudMember,
+  isVerifiedGrandAdminUser,
+  markCloudNotifRead,
+  saveAdminNotificationToCloud,
+  saveMemberRegistrationToCloud,
+  saveStudentAccountToCloud,
+  signInGrandAdminWithGoogle,
+  signOutFirebaseAdmin,
+  subscribeCloudRegistrationsForAdmin,
+  subscribeFirebaseAuth,
+  updateCloudMemberStatus,
+} from '../lib/firebase';
+import type {User as FirebaseUser} from 'firebase/auth';
 
 const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
@@ -188,6 +203,37 @@ function normalizeLeaderCorrections(list: LeaderProfile[]): {
 
     return next;
   });
+
+  const hasNangobi2025 = leaders.some((leader) => {
+    const nameLower = (leader.fullName ?? '').trim().toLowerCase();
+    return (
+      leader.id === 'ldr-2025-ass-campus-coord' ||
+      (nameLower.includes('nangobi') &&
+        nameLower.includes('shagida') &&
+        normalizeTermKey(leader.term) === '2025/2026')
+    );
+  });
+
+  if (!hasNangobi2025) {
+    leaders.push({
+      id: 'ldr-2025-ass-campus-coord',
+      rankOrder: 16,
+      fullName: 'Nangobi Shagida',
+      title: 'Ass Campus Coordinator',
+      wing: 'Standing Committees',
+      portfolio: 'Ass Campus Coordinator',
+      facultyProgram: 'Busitema University — Nagongera Campus',
+      yearOfStudy: 'Executive',
+      term: '2025 / 2026',
+      email: '',
+      phone: '',
+      photoUrl: '/assets/aistudio/IMG-20261221-WA0001_39d8750c.jpg',
+      mandate:
+        'Assisted campus-wide student mobilization, coordination, and communication across BUMSA Nagongera activities during the 2025/2026 term.',
+    });
+    changed = true;
+  }
+
   return {leaders, changed};
 }
 
@@ -1331,6 +1377,216 @@ export function useBumsaStore() {
   const syncPrivateStateNowRef = useRef(syncPrivateStateNow);
   syncPrivateStateNowRef.current = syncPrivateStateNow;
 
+  // Firebase Firestore Cloud Sync state (persists student registrations across all phones, links, and rebuilds)
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [cloudError, setCloudError] = useState<string>('');
+  const [cloudLastSyncLabel, setCloudLastSyncLabel] = useState<string>('');
+  const [cloudSyncCounts, setCloudSyncCounts] = useState<{
+    members: number;
+    accounts: number;
+    notifications: number;
+  }>({members: 0, accounts: 0, notifications: 0});
+  const [cloudBusy, setCloudBusy] = useState<boolean>(false);
+
+  useEffect(() => {
+    return subscribeFirebaseAuth((user) => {
+      setFirebaseUser(user);
+      if (!user) {
+        setCloudError('');
+      }
+    });
+  }, []);
+
+  const isCloudAdminVerified = isVerifiedGrandAdminUser(firebaseUser);
+  const cloudStatus: 'connected' | 'needs_signin' | 'wrong_account' | 'offline' =
+    typeof navigator !== 'undefined' && !navigator.onLine
+      ? 'offline'
+      : isCloudAdminVerified
+        ? 'connected'
+        : firebaseUser
+          ? 'wrong_account'
+          : 'needs_signin';
+
+  const connectCloudSync = useCallback(async () => {
+    setCloudBusy(true);
+    setCloudError('');
+    const res = await signInGrandAdminWithGoogle();
+    setCloudBusy(false);
+    if (!res.ok) {
+      setCloudError(res.error || 'Could not connect Google Cloud Sync.');
+      return {ok: false, error: res.error || 'Could not connect Google Cloud Sync.'};
+    }
+    if (res.error) {
+      setCloudError(res.error);
+      return {ok: false, error: res.error};
+    }
+    setCloudLastSyncLabel(`Connected as ${res.email}`);
+    return {ok: true, email: res.email};
+  }, []);
+
+  const disconnectCloudSync = useCallback(async () => {
+    await signOutFirebaseAdmin();
+    setCloudLastSyncLabel('');
+    setCloudError('');
+    setCloudSyncCounts({members: 0, accounts: 0, notifications: 0});
+  }, []);
+
+  const pushLocalRecordsToCloud = useCallback(async (): Promise<{
+    ok: boolean;
+    message: string;
+  }> => {
+    if (!isVerifiedGrandAdminUser(firebaseUser)) {
+      return {
+        ok: false,
+        message: 'Connect Google Cloud as the Grand Admin first.',
+      };
+    }
+    setCloudBusy(true);
+    setCloudError('');
+    let uploaded = 0;
+    try {
+      for (const m of db.members) {
+        try {
+          const r = await saveMemberRegistrationToCloud(m, {allowNonPending: true});
+          if (r.ok) uploaded += 1;
+        } catch {
+          // Skip invalid record while continuing backup
+        }
+      }
+      for (const acc of db.accounts) {
+        if (acc.isPrimaryAdmin) continue;
+        try {
+          const r = await saveStudentAccountToCloud(acc);
+          if (r.ok) uploaded += 1;
+        } catch {
+          // Skip invalid record while continuing backup
+        }
+      }
+      setCloudBusy(false);
+      const message = `Backed up ${uploaded} student record(s) to Firebase Firestore cloud.`;
+      setCloudLastSyncLabel(message);
+      return {ok: true, message};
+    } catch {
+      setCloudBusy(false);
+      return {ok: false, message: 'Cloud backup encountered an error.'};
+    }
+  }, [firebaseUser, db.members, db.accounts]);
+
+  // Live Firestore subscription for Grand Admin once verified with Google
+  useEffect(() => {
+    if (!isAdminAuthenticated || !adminSession?.isPrimaryAdmin || !isCloudAdminVerified) {
+      return;
+    }
+
+    const unsubscribe = subscribeCloudRegistrationsForAdmin({
+      onMembers: (cloudMembers) => {
+        setCloudSyncCounts((prev) => ({...prev, members: cloudMembers.length}));
+        setCloudLastSyncLabel(
+          `Live cloud sync active · ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
+        );
+        if (cloudMembers.length === 0) return;
+        setDb((prev) => {
+          const seenKeys = new Set<string>();
+          const merged: Member[] = [];
+          const localByReg = new Map<string, Member>();
+          const localById = new Map<string, Member>();
+          for (const lm of prev.members) {
+            localById.set(lm.id, lm);
+            if (lm.regNumber) localByReg.set(lm.regNumber.trim().toUpperCase(), lm);
+          }
+          for (const cm of cloudMembers) {
+            const regKey = (cm.regNumber || '').trim().toUpperCase();
+            const key = regKey || `id:${cm.id}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            const localMatch = localById.get(cm.id) ?? (regKey ? localByReg.get(regKey) : undefined);
+            merged.push(
+              localMatch
+                ? {
+                    ...localMatch,
+                    ...cm,
+                    photoDataUrl: cm.photoDataUrl || localMatch.photoDataUrl,
+                  }
+                : cm
+            );
+          }
+          for (const lm of prev.members) {
+            const regKey = (lm.regNumber || '').trim().toUpperCase();
+            const key = regKey || `id:${lm.id}`;
+            if (seenKeys.has(key)) continue;
+            seenKeys.add(key);
+            merged.push(lm);
+          }
+          if (JSON.stringify(merged) === JSON.stringify(prev.members)) return prev;
+          return {...prev, members: merged};
+        });
+      },
+      onAccounts: (cloudAccounts) => {
+        setCloudSyncCounts((prev) => ({...prev, accounts: cloudAccounts.length}));
+        if (cloudAccounts.length === 0) return;
+        setDb((prev) => {
+          const seenEmails = new Set<string>();
+          const merged: StudentAccount[] = [];
+          const localByEmail = new Map<string, StudentAccount>();
+          const localById = new Map<string, StudentAccount>();
+          for (const la of prev.accounts) {
+            localById.set(la.id, la);
+            localByEmail.set(la.email.trim().toLowerCase(), la);
+          }
+          for (const ca of cloudAccounts) {
+            const emailKey = ca.email.trim().toLowerCase();
+            if (!emailKey || seenEmails.has(emailKey)) continue;
+            seenEmails.add(emailKey);
+            const localMatch = localById.get(ca.id) ?? localByEmail.get(emailKey);
+            if (localMatch) {
+              merged.push({
+                ...localMatch,
+                ...ca,
+                password: localMatch.password,
+                photoDataUrl: ca.photoDataUrl || localMatch.photoDataUrl,
+                isPrimaryAdmin: localMatch.isPrimaryAdmin || false,
+                role: localMatch.isPrimaryAdmin ? 'admin' : 'student',
+              });
+            } else {
+              merged.push(ca);
+            }
+          }
+          for (const la of prev.accounts) {
+            const emailKey = la.email.trim().toLowerCase();
+            if (!emailKey || seenEmails.has(emailKey)) continue;
+            seenEmails.add(emailKey);
+            merged.push(la);
+          }
+          if (JSON.stringify(merged) === JSON.stringify(prev.accounts)) return prev;
+          return {...prev, accounts: merged};
+        });
+      },
+      onNotifications: (cloudNotifs) => {
+        setCloudSyncCounts((prev) => ({...prev, notifications: cloudNotifs.length}));
+        if (cloudNotifs.length === 0) return;
+        setDb((prev) => {
+          const seenIds = new Set<string>();
+          const merged: AdminNotification[] = [];
+          for (const n of [...cloudNotifs, ...prev.adminNotifications]) {
+            if (!n || !n.id || seenIds.has(n.id)) continue;
+            seenIds.add(n.id);
+            merged.push(n);
+          }
+          const sliced = merged.slice(0, 200);
+          if (JSON.stringify(sliced) === JSON.stringify(prev.adminNotifications)) return prev;
+          return {...prev, adminNotifications: sliced};
+        });
+      },
+      onError: (err) => {
+        setCloudError(err.message);
+      },
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [isAdminAuthenticated, adminSession?.isPrimaryAdmin, isCloudAdminVerified]);
+
   // Automatically pull server-stored registrations when Grand Admin unlocks,
   // every 15 seconds while unlocked, when back online, or when tab regains focus.
   useEffect(() => {
@@ -1952,6 +2208,10 @@ export function useBumsaStore() {
       setSession((prev) => ({...prev, currentUserId: newAcc.id}));
 
       if (typeof navigator === 'undefined' || navigator.onLine) {
+        void saveStudentAccountToCloud(newAcc).catch(() => {});
+        void saveMemberRegistrationToCloud(linkedMember).catch(() => {});
+        void saveAdminNotificationToCloud(adminNotif).catch(() => {});
+
         const postAccount = (attempt: number) => {
           void fetch('/api/registrations/account', {
             method: 'POST',
@@ -2778,6 +3038,9 @@ export function useBumsaStore() {
       });
 
       if (typeof navigator === 'undefined' || navigator.onLine) {
+        void saveMemberRegistrationToCloud(newMember).catch(() => {});
+        void saveAdminNotificationToCloud(adminNotif).catch(() => {});
+
         const postMember = (attempt: number) => {
           void fetch('/api/registrations/member', {
             method: 'POST',
@@ -2839,11 +3102,12 @@ export function useBumsaStore() {
           `Set Member Status -> ${status}`,
           target ? `${target.fullName} (${target.regNumber})` : memberId
         ),
-      };
-    });
-  },
-  [isAdminAuthenticated, adminActorName, appendLog]
-);
+        };
+      });
+      void updateCloudMemberStatus(memberId, status).catch(() => {});
+    },
+    [isAdminAuthenticated, adminActorName, appendLog]
+  );
 
   const deleteMember = useCallback(
     (memberId: string) => {
@@ -2902,6 +3166,10 @@ export function useBumsaStore() {
               : prev.adminSession,
         }));
       }
+      void deleteCloudMember(memberId).catch(() => {});
+      for (const accId of removedAccIds) {
+        void deleteCloudAccount(accId).catch(() => {});
+      }
     },
     [isAdminAuthenticated, db.members, db.accounts, adminActorName, appendLog]
   );
@@ -2951,6 +3219,7 @@ export function useBumsaStore() {
             : prev.adminSession,
       }));
 
+      void deleteCloudAccount(accountId).catch(() => {});
       return {ok: true};
     },
     [isAdminAuthenticated, db.accounts, adminActorName, appendLog]
@@ -3001,17 +3270,22 @@ export function useBumsaStore() {
           n.id === notifId ? {...n, read: true} : n
         ),
       }));
+      void markCloudNotifRead(notifId).catch(() => {});
     },
     [isAdminAuthenticated]
   );
 
   const markAllAdminNotificationsRead = useCallback(() => {
     if (!isAdminAuthenticated) return;
+    const unreadIds = db.adminNotifications.filter((n) => !n.read).map((n) => n.id);
     setDb((prev) => ({
       ...prev,
       adminNotifications: prev.adminNotifications.map((n) => ({...n, read: true})),
     }));
-  }, [isAdminAuthenticated]);
+    for (const id of unreadIds) {
+      void markCloudNotifRead(id).catch(() => {});
+    }
+  }, [isAdminAuthenticated, db.adminNotifications]);
 
   // Live Feed CRUD (Admin Only)
   const addLiveFeedItem = useCallback(
@@ -3021,7 +3295,7 @@ export function useBumsaStore() {
         ...input,
         id: makeId('feed'),
         postedAt: formatEatTimestamp(),
-        postedBy: `${adminActorName} (Admin)`,
+        postedBy: 'BUMSA Nagongera',
       };
       setDb((prev) => ({
         ...prev,
@@ -3967,5 +4241,16 @@ export function useBumsaStore() {
     forceSyncNow,
     syncPrivateStateNow,
     activeAdminAuth,
+    cloudSyncState: {
+      status: cloudStatus,
+      email: firebaseUser?.email ?? null,
+      busy: cloudBusy,
+      error: cloudError,
+      lastSyncLabel: cloudLastSyncLabel,
+      counts: cloudSyncCounts,
+    },
+    connectCloudSync,
+    disconnectCloudSync,
+    pushLocalRecordsToCloud,
   };
 }

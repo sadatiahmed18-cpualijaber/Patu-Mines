@@ -1,0 +1,550 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDocFromServer,
+  getFirestore,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import type { AdminNotification, Member, MemberStatus, StudentAccount } from '../types/bumsa';
+
+const GRAND_ADMIN_EMAIL = 'bategasadati10@gmail.com';
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const auth = getAuth(app);
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId?: string | null;
+    email?: string | null;
+    emailVerified?: boolean | null;
+    isAnonymous?: boolean | null;
+    tenantId?: string | null;
+    providerInfo?: {
+      providerId?: string | null;
+      email?: string | null;
+    }[];
+  };
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData?.map((provider) => ({
+          providerId: provider.providerId,
+          email: provider.email,
+        })) || [],
+    },
+    operationType,
+    path,
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+async function testConnection() {
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration.');
+    }
+  }
+}
+
+void testConnection();
+
+// Helpers matching firebase-blueprint.json verbatim
+const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function sanitizeId(raw: string, fallbackPrefix: string): string {
+  const cleaned = (raw || '').replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 128);
+  if (cleaned.length >= 3 && ID_REGEX.test(cleaned)) return cleaned;
+  return `${fallbackPrefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+}
+
+function clampStr(val: string | undefined | null, maxLen: number, fallback = ''): string {
+  const s = String(val ?? fallback).trim();
+  return s.slice(0, maxLen);
+}
+
+function sanitizeSafePhotoUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 500) return undefined;
+  if (trimmed.startsWith('https://') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+function formatCloudTimestamp(ts: unknown, fallbackLabel: string): string {
+  if (ts instanceof Timestamp) {
+    try {
+      return ts.toDate().toISOString().slice(0, 10);
+    } catch {
+      return fallbackLabel;
+    }
+  }
+  return fallbackLabel;
+}
+
+export function isVerifiedGrandAdminUser(user: User | null): boolean {
+  if (!user) return false;
+  return (
+    user.emailVerified === true &&
+    (user.email || '').trim().toLowerCase() === GRAND_ADMIN_EMAIL
+  );
+}
+
+export function subscribeFirebaseAuth(cb: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, cb);
+}
+
+export async function signInGrandAdminWithGoogle(): Promise<{
+  ok: boolean;
+  email?: string;
+  error?: string;
+}> {
+  try {
+    const result = await signInWithPopup(auth, googleProvider);
+    const email = (result.user.email || '').trim().toLowerCase();
+    if (!result.user.emailVerified) {
+      await signOut(auth);
+      return {
+        ok: false,
+        error: 'Your Google account email is not verified. Please use a verified Google account.',
+      };
+    }
+    if (email !== GRAND_ADMIN_EMAIL) {
+      return {
+        ok: true,
+        email,
+        error: `Signed in as ${email}. Only the Grand Admin Google account (${GRAND_ADMIN_EMAIL}) can view student cloud registrations.`,
+      };
+    }
+    return { ok: true, email };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Google sign-in was cancelled or blocked.';
+    return { ok: false, error: msg };
+  }
+}
+
+export async function signOutFirebaseAdmin(): Promise<void> {
+  try {
+    await signOut(auth);
+  } catch {
+    // Ignore sign-out errors
+  }
+}
+
+function buildMemberPayload(member: Member, forcePending: boolean) {
+  const id = sanitizeId(member.id, 'mem');
+  const email = clampStr(member.email.toLowerCase(), 160);
+  if (!EMAIL_REGEX.test(email)) {
+    throw new Error('Invalid student email address.');
+  }
+  const safePhoto = sanitizeSafePhotoUrl(member.photoDataUrl);
+  const payload: Record<string, unknown> = {
+    id,
+    fullName: clampStr(member.fullName, 120, 'Student'),
+    regNumber: clampStr(member.regNumber.toUpperCase(), 40, 'PENDING'),
+    email,
+    phone: clampStr(member.phone || '0000000000', 30, '0000000000'),
+    gender: member.gender === 'Sister' ? 'Sister' : 'Brother',
+    faculty: clampStr(member.faculty || 'Busitema University', 120, 'Busitema University'),
+    program: clampStr(member.program || 'Undergraduate', 120, 'Undergraduate'),
+    yearOfStudy: clampStr(member.yearOfStudy || 'Year 1', 60, 'Year 1'),
+    residence: clampStr(
+      member.residence || member.hostel || member.placeOfResidence || 'Nagongera Campus',
+      160,
+      'Nagongera Campus'
+    ),
+    committee: clampStr(member.committee || 'General Membership', 100, 'General Membership'),
+    status: forcePending
+      ? 'Pending'
+      : member.status === 'Active' || member.status === 'Alumni'
+        ? member.status
+        : 'Pending',
+    joinedAt: clampStr(member.joinedAt || new Date().toISOString().slice(0, 10), 30),
+    createdAt: serverTimestamp(),
+  };
+
+  if (member.yearOfEntry) payload.yearOfEntry = clampStr(member.yearOfEntry, 20);
+  if (member.hostel) payload.hostel = clampStr(member.hostel, 120);
+  if (member.placeOfResidence) payload.placeOfResidence = clampStr(member.placeOfResidence, 160);
+  if (member.nextOfKin) payload.nextOfKin = clampStr(member.nextOfKin, 160);
+  if (member.graduationDate) payload.graduationDate = clampStr(member.graduationDate, 20);
+  if (member.notes) payload.notes = clampStr(member.notes, 500);
+  if (safePhoto) payload.photoUrl = safePhoto;
+
+  return { id, payload };
+}
+
+function buildAccountPayload(account: StudentAccount) {
+  const id = sanitizeId(account.id, 'acc');
+  const email = clampStr(account.email.toLowerCase(), 160);
+  if (!EMAIL_REGEX.test(email)) {
+    throw new Error('Invalid student email address.');
+  }
+  const safePhoto = sanitizeSafePhotoUrl(account.photoDataUrl);
+  const payload: Record<string, unknown> = {
+    id,
+    fullName: clampStr(account.fullName, 120, 'Student'),
+    regNumber: clampStr(account.regNumber.toUpperCase(), 40, 'PENDING'),
+    email,
+    phone: clampStr(account.phone || '0000000000', 30, '0000000000'),
+    role: 'student',
+    faculty: clampStr(account.faculty || 'Busitema University', 120, 'Busitema University'),
+    program: clampStr(account.program || 'Undergraduate', 120, 'Undergraduate'),
+    yearOfStudy: clampStr(account.yearOfStudy || 'Year 1', 60, 'Year 1'),
+    membershipStatus:
+      account.membershipStatus === 'Alumni'
+        ? 'Alumni'
+        : account.membershipStatus === 'Pending'
+          ? 'Pending'
+          : 'Active',
+    joinedAt: clampStr(account.createdAt || new Date().toISOString().slice(0, 10), 30),
+    createdAt: serverTimestamp(),
+  };
+
+  if (account.gender === 'Sister' || account.gender === 'Brother') payload.gender = account.gender;
+  if (account.yearOfEntry) payload.yearOfEntry = clampStr(account.yearOfEntry, 20);
+  if (account.hostel) payload.hostel = clampStr(account.hostel, 120);
+  if (account.placeOfResidence) payload.placeOfResidence = clampStr(account.placeOfResidence, 160);
+  if (account.nextOfKin) payload.nextOfKin = clampStr(account.nextOfKin, 160);
+  if (account.graduationDate) payload.graduationDate = clampStr(account.graduationDate, 20);
+  if (safePhoto) payload.photoUrl = safePhoto;
+
+  return { id, payload };
+}
+
+export async function saveMemberRegistrationToCloud(
+  member: Member,
+  options?: { allowNonPending?: boolean }
+): Promise<{ ok: boolean; error?: string }> {
+  const path = 'member_registrations';
+  try {
+    const canSetStatus =
+      Boolean(options?.allowNonPending) && isVerifiedGrandAdminUser(auth.currentUser);
+    const { id, payload } = buildMemberPayload(member, !canSetStatus);
+    if (payload.fullName && String(payload.fullName).length < 2) {
+      return { ok: false, error: 'Student full name is too short.' };
+    }
+    if (payload.phone && String(payload.phone).length < 6) {
+      payload.phone = 'Not provided';
+    }
+    await setDoc(doc(db, path, id), payload);
+    return { ok: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function saveStudentAccountToCloud(
+  account: StudentAccount
+): Promise<{ ok: boolean; error?: string }> {
+  const path = 'student_accounts';
+  try {
+    const { id, payload } = buildAccountPayload(account);
+    if (payload.fullName && String(payload.fullName).length < 2) {
+      return { ok: false, error: 'Student full name is too short.' };
+    }
+    if (payload.phone && String(payload.phone).length < 6) {
+      payload.phone = 'Not provided';
+    }
+    await setDoc(doc(db, path, id), payload);
+    return { ok: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function saveAdminNotificationToCloud(
+  notif: AdminNotification
+): Promise<{ ok: boolean; error?: string }> {
+  const path = 'admin_notifications';
+  try {
+    const id = sanitizeId(notif.id, 'notif');
+    const email = clampStr(notif.email.toLowerCase(), 160);
+    if (!EMAIL_REGEX.test(email)) return { ok: false, error: 'Invalid email.' };
+    const payload = {
+      id,
+      type: notif.type === 'account_created' ? 'account_created' : 'member_registration',
+      studentName: clampStr(notif.studentName, 120, 'Student'),
+      regNumber: clampStr(notif.regNumber.toUpperCase(), 40, 'PENDING'),
+      email,
+      program: clampStr(notif.program || 'BUMSA Student', 160, 'BUMSA Student'),
+      createdAtLabel: clampStr(notif.createdAt || new Date().toISOString().slice(0, 16), 40),
+      read: false,
+      createdAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, path, id), payload);
+    return { ok: true };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateCloudMemberStatus(
+  memberId: string,
+  status: MemberStatus
+): Promise<void> {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
+  const path = `member_registrations/${memberId}`;
+  try {
+    await updateDoc(doc(db, 'member_registrations', sanitizeId(memberId, 'mem')), {
+      status,
+      ...(status === 'Alumni' ? { yearOfStudy: 'Alumni (Graduated)' } : {}),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.toLowerCase().includes('not-found') || msg.toLowerCase().includes('no document')) {
+      return;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteCloudMember(memberId: string): Promise<void> {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
+  const path = `member_registrations/${memberId}`;
+  try {
+    await deleteDoc(doc(db, 'member_registrations', sanitizeId(memberId, 'mem')));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteCloudAccount(accountId: string): Promise<void> {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
+  const path = `student_accounts/${accountId}`;
+  try {
+    await deleteDoc(doc(db, 'student_accounts', sanitizeId(accountId, 'acc')));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function markCloudNotifRead(notifId: string): Promise<void> {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
+  const path = `admin_notifications/${notifId}`;
+  try {
+    await updateDoc(doc(db, 'admin_notifications', sanitizeId(notifId, 'notif')), {
+      read: true,
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.toLowerCase().includes('not-found') || msg.toLowerCase().includes('no document')) {
+      return;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribeCloudRegistrationsForAdmin(callbacks: {
+  onMembers: (members: Member[]) => void;
+  onAccounts: (accounts: StudentAccount[]) => void;
+  onNotifications: (notifications: AdminNotification[]) => void;
+  onError?: (err: Error) => void;
+}): () => void {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) {
+    return () => {};
+  }
+
+  const membersQuery = query(
+    collection(db, 'member_registrations'),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  const accountsQuery = query(
+    collection(db, 'student_accounts'),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+  const notifsQuery = query(
+    collection(db, 'admin_notifications'),
+    orderBy('createdAt', 'desc'),
+    limit(200)
+  );
+
+  const unsubMembers = onSnapshot(
+    membersQuery,
+    (snapshot) => {
+      const list: Member[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: String(data.id || d.id),
+          fullName: String(data.fullName || 'Student'),
+          regNumber: String(data.regNumber || ''),
+          email: String(data.email || ''),
+          phone: String(data.phone || ''),
+          gender: data.gender === 'Sister' ? 'Sister' : 'Brother',
+          faculty: String(data.faculty || ''),
+          program: String(data.program || ''),
+          yearOfStudy: String(data.yearOfStudy || ''),
+          yearOfEntry: typeof data.yearOfEntry === 'string' ? data.yearOfEntry : undefined,
+          residence: String(data.residence || 'Nagongera Campus'),
+          hostel: typeof data.hostel === 'string' ? data.hostel : undefined,
+          placeOfResidence:
+            typeof data.placeOfResidence === 'string' ? data.placeOfResidence : undefined,
+          nextOfKin: typeof data.nextOfKin === 'string' ? data.nextOfKin : undefined,
+          committee: String(data.committee || 'General Membership'),
+          graduationDate:
+            typeof data.graduationDate === 'string' ? data.graduationDate : undefined,
+          status:
+            data.status === 'Active' || data.status === 'Alumni' ? data.status : 'Pending',
+          joinedAt: formatCloudTimestamp(
+            data.createdAt,
+            String(data.joinedAt || new Date().toISOString().slice(0, 10))
+          ),
+          photoDataUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+          notes: typeof data.notes === 'string' ? data.notes : undefined,
+        };
+      });
+      callbacks.onMembers(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'member_registrations');
+      } catch (wrapped) {
+        callbacks.onError?.(wrapped as Error);
+      }
+    }
+  );
+
+  const unsubAccounts = onSnapshot(
+    accountsQuery,
+    (snapshot) => {
+      const list: StudentAccount[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: String(data.id || d.id),
+          fullName: String(data.fullName || 'Student'),
+          regNumber: String(data.regNumber || ''),
+          email: String(data.email || ''),
+          password: '',
+          role: 'student',
+          isPrimaryAdmin: false,
+          photoDataUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+          faculty: String(data.faculty || ''),
+          program: String(data.program || ''),
+          gender: data.gender === 'Sister' ? 'Sister' : 'Brother',
+          yearOfStudy: String(data.yearOfStudy || ''),
+          yearOfEntry: typeof data.yearOfEntry === 'string' ? data.yearOfEntry : undefined,
+          hostel: typeof data.hostel === 'string' ? data.hostel : undefined,
+          placeOfResidence:
+            typeof data.placeOfResidence === 'string' ? data.placeOfResidence : undefined,
+          nextOfKin: typeof data.nextOfKin === 'string' ? data.nextOfKin : undefined,
+          graduationDate:
+            typeof data.graduationDate === 'string' ? data.graduationDate : undefined,
+          membershipStatus:
+            data.membershipStatus === 'Alumni'
+              ? 'Alumni'
+              : data.membershipStatus === 'Pending'
+                ? 'Pending'
+                : 'Active',
+          profileEditCount: 0,
+          phone: String(data.phone || ''),
+          savedSurahs: [1],
+          savedReminders: [],
+          revisedSurahs: {},
+          createdAt: formatCloudTimestamp(
+            data.createdAt,
+            String(data.joinedAt || new Date().toISOString().slice(0, 10))
+          ),
+        };
+      });
+      callbacks.onAccounts(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'student_accounts');
+      } catch (wrapped) {
+        callbacks.onError?.(wrapped as Error);
+      }
+    }
+  );
+
+  const unsubNotifs = onSnapshot(
+    notifsQuery,
+    (snapshot) => {
+      const list: AdminNotification[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: String(data.id || d.id),
+          type:
+            data.type === 'account_created' ? 'account_created' : 'member_registration',
+          studentName: String(data.studentName || 'Student'),
+          regNumber: String(data.regNumber || ''),
+          email: String(data.email || ''),
+          program: String(data.program || ''),
+          createdAt: String(
+            data.createdAtLabel ||
+              formatCloudTimestamp(data.createdAt, new Date().toISOString().slice(0, 16))
+          ),
+          read: Boolean(data.read),
+        };
+      });
+      callbacks.onNotifications(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'admin_notifications');
+      } catch (wrapped) {
+        callbacks.onError?.(wrapped as Error);
+      }
+    }
+  );
+
+  return () => {
+    unsubMembers();
+    unsubAccounts();
+    unsubNotifs();
+  };
+}

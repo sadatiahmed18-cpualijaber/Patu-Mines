@@ -323,15 +323,17 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       <p className="text-xs text-stone-600 dark:text-zinc-300 leading-relaxed line-clamp-2">
                         {item.message}
                       </p>
-                      <ConcernedLeadersStrip
-                        leaders={resolveLiveFeedLeaders(
-                          item,
-                          db.leaders,
-                          db.currentLeadershipTerm
-                        ).slice(0, 3)}
-                        label={`Concerned (${db.currentLeadershipTerm})`}
-                        compact
-                      />
+                      {isAdminAuthenticated && (
+                        <ConcernedLeadersStrip
+                          leaders={resolveLiveFeedLeaders(
+                            item,
+                            db.leaders,
+                            db.currentLeadershipTerm
+                          ).slice(0, 3)}
+                          label={`Concerned (${db.currentLeadershipTerm})`}
+                          compact
+                        />
+                      )}
                     </div>
                   </div>
                 </article>
@@ -628,11 +630,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                     <p className="text-sm text-stone-600 dark:text-zinc-300 line-clamp-2">
                       {item.body}
                     </p>
-                    <ConcernedLeadersStrip
-                      leaders={concerned.slice(0, 3)}
-                      label={`Concerned Leaders (${db.currentLeadershipTerm})`}
-                      compact
-                    />
+                    {isAdminAuthenticated && (
+                      <ConcernedLeadersStrip
+                        leaders={concerned.slice(0, 3)}
+                        label={`Concerned Leaders (${db.currentLeadershipTerm})`}
+                        compact
+                      />
+                    )}
                   </article>
                 );
               })}

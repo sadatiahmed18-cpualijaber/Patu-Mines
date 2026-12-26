@@ -1,0 +1,233 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 3 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalBoundedString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidEmail(val) {
+      return isBoundedString(val, 5, 160) && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isOptionalSafePhotoUrl(data) {
+      return !('photoUrl' in data) || (
+        data.photoUrl is string &&
+        data.photoUrl.size() <= 500 &&
+        (
+          data.photoUrl.matches('^https://.*') ||
+          data.photoUrl.matches('^/[^/].*')
+        )
+      );
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        (
+          request.auth.token.email == 'bategasadati10@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    // Validation Blueprint: MemberRegistration
+    function isValidMemberRegistration(data) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'regNumber', 'email', 'phone', 'gender',
+          'faculty', 'program', 'yearOfStudy', 'residence', 'committee',
+          'status', 'joinedAt', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fullName', 'regNumber', 'email', 'phone', 'gender',
+          'faculty', 'program', 'yearOfStudy', 'yearOfEntry', 'residence',
+          'hostel', 'placeOfResidence', 'nextOfKin', 'committee',
+          'graduationDate', 'status', 'photoUrl', 'notes', 'joinedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.regNumber, 3, 40) &&
+        isValidEmail(data.email) &&
+        isBoundedString(data.phone, 6, 30) &&
+        data.gender in ['Brother', 'Sister'] &&
+        isBoundedString(data.faculty, 2, 120) &&
+        isBoundedString(data.program, 2, 120) &&
+        isBoundedString(data.yearOfStudy, 1, 60) &&
+        isOptionalBoundedString(data, 'yearOfEntry', 20) &&
+        isBoundedString(data.residence, 1, 160) &&
+        isOptionalBoundedString(data, 'hostel', 120) &&
+        isOptionalBoundedString(data, 'placeOfResidence', 160) &&
+        isOptionalBoundedString(data, 'nextOfKin', 160) &&
+        isBoundedString(data.committee, 1, 100) &&
+        isOptionalBoundedString(data, 'graduationDate', 20) &&
+        data.status in ['Pending', 'Active', 'Alumni'] &&
+        isOptionalSafePhotoUrl(data) &&
+        isOptionalBoundedString(data, 'notes', 500) &&
+        isBoundedString(data.joinedAt, 4, 30) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validation Blueprint: StudentAccountRecord (no passwords allowed)
+    function isValidStudentAccount(data) {
+      return data.keys().hasAll([
+          'id', 'fullName', 'regNumber', 'email', 'phone', 'role',
+          'faculty', 'program', 'yearOfStudy', 'membershipStatus',
+          'joinedAt', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fullName', 'regNumber', 'email', 'phone', 'role',
+          'gender', 'faculty', 'program', 'yearOfStudy', 'yearOfEntry',
+          'hostel', 'placeOfResidence', 'nextOfKin', 'graduationDate',
+          'membershipStatus', 'photoUrl', 'joinedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isBoundedString(data.fullName, 2, 120) &&
+        isBoundedString(data.regNumber, 3, 40) &&
+        isValidEmail(data.email) &&
+        isBoundedString(data.phone, 6, 30) &&
+        data.role == 'student' &&
+        (!('gender' in data) || data.gender in ['Brother', 'Sister']) &&
+        isBoundedString(data.faculty, 2, 120) &&
+        isBoundedString(data.program, 2, 120) &&
+        isBoundedString(data.yearOfStudy, 1, 60) &&
+        isOptionalBoundedString(data, 'yearOfEntry', 20) &&
+        isOptionalBoundedString(data, 'hostel', 120) &&
+        isOptionalBoundedString(data, 'placeOfResidence', 160) &&
+        isOptionalBoundedString(data, 'nextOfKin', 160) &&
+        isOptionalBoundedString(data, 'graduationDate', 20) &&
+        data.membershipStatus in ['Pending', 'Active', 'Alumni'] &&
+        isOptionalSafePhotoUrl(data) &&
+        isBoundedString(data.joinedAt, 4, 30) &&
+        data.createdAt is timestamp &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validation Blueprint: AdminNotificationRecord
+    function isValidAdminNotification(data) {
+      return data.keys().hasAll([
+          'id', 'type', 'studentName', 'regNumber', 'email',
+          'program', 'createdAtLabel', 'read', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'type', 'studentName', 'regNumber', 'email',
+          'program', 'createdAtLabel', 'read', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.type in ['member_registration', 'account_created'] &&
+        isBoundedString(data.studentName, 2, 120) &&
+        isBoundedString(data.regNumber, 3, 40) &&
+        isValidEmail(data.email) &&
+        isBoundedString(data.program, 1, 160) &&
+        isBoundedString(data.createdAtLabel, 4, 40) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // Member Registrations (strict PII isolation: public validated create, Grand Admin only read/list/update/delete)
+    match /member_registrations/{regId} {
+      allow get: if isValidId(regId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(regId) &&
+        isValidMemberRegistration(incoming()) &&
+        incoming().id == regId &&
+        incoming().createdAt == request.time &&
+        !('updatedAt' in incoming()) &&
+        (incoming().status == 'Pending' || isAdmin());
+      allow update: if isValidId(regId) &&
+        isValidMemberRegistration(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'regNumber', 'email', 'phone', 'gender',
+          'faculty', 'program', 'yearOfStudy', 'yearOfEntry',
+          'residence', 'hostel', 'placeOfResidence', 'nextOfKin',
+          'committee', 'graduationDate', 'status', 'photoUrl',
+          'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(regId) && isAdmin();
+    }
+
+    // Student Account Metadata (NO passwords; strict PII isolation)
+    match /student_accounts/{accountId} {
+      allow get: if isValidId(accountId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(accountId) &&
+        isValidStudentAccount(incoming()) &&
+        incoming().id == accountId &&
+        incoming().role == 'student' &&
+        incoming().createdAt == request.time &&
+        !('updatedAt' in incoming()) &&
+        (incoming().membershipStatus == 'Active' || incoming().membershipStatus == 'Pending' || isAdmin());
+      allow update: if isValidId(accountId) &&
+        isValidStudentAccount(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().role == existing().role &&
+        (!('updatedAt' in incoming()) || incoming().updatedAt == request.time) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'regNumber', 'email', 'phone', 'gender',
+          'faculty', 'program', 'yearOfStudy', 'yearOfEntry',
+          'hostel', 'placeOfResidence', 'nextOfKin', 'graduationDate',
+          'membershipStatus', 'photoUrl', 'updatedAt'
+        ]);
+      allow delete: if isValidId(accountId) && isAdmin();
+    }
+
+    // Grand Admin Registration Alerts
+    match /admin_notifications/{notifId} {
+      allow get: if isValidId(notifId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(notifId) &&
+        isValidAdminNotification(incoming()) &&
+        incoming().id == notifId &&
+        incoming().createdAt == request.time &&
+        (incoming().read == false || isAdmin());
+      allow update: if isValidId(notifId) &&
+        isValidAdminNotification(incoming()) &&
+        isAdmin() &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+
+    // Trusted Admin Allowlist (console-managed only)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+  }
+}

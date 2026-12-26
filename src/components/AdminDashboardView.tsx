@@ -188,6 +188,17 @@ interface AdminDashboardViewProps {
   onImportJson: (raw: string) => {ok: boolean; error?: string};
   onResetDemo: () => void;
   onSyncMembers?: () => Promise<{ok: boolean; message: string; addedMembers: number}>;
+  cloudSyncState?: {
+    status: 'connected' | 'needs_signin' | 'wrong_account' | 'offline';
+    email: string | null;
+    busy: boolean;
+    error: string;
+    lastSyncLabel: string;
+    counts: {members: number; accounts: number; notifications: number};
+  };
+  onConnectCloudSync?: () => Promise<{ok: boolean; email?: string; error?: string}>;
+  onDisconnectCloudSync?: () => Promise<void>;
+  onPushLocalToCloud?: () => Promise<{ok: boolean; message: string}>;
   onNavigateHome?: () => void;
   onNavigateAccount?: () => void;
 }
@@ -252,6 +263,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onImportJson,
   onResetDemo,
   onSyncMembers,
+  cloudSyncState,
+  onConnectCloudSync,
+  onDisconnectCloudSync,
+  onPushLocalToCloud,
   onNavigateHome,
   onNavigateAccount,
 }) => {
@@ -1053,6 +1068,92 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 </button>
               </div>
             </div>
+
+            {cloudSyncState && (
+              <div
+                className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  cloudSyncState.status === 'connected'
+                    ? 'bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/70'
+                    : 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/70'
+                }`}
+              >
+                <div className="space-y-0.5 text-xs">
+                  <p
+                    className={`font-semibold ${
+                      cloudSyncState.status === 'connected'
+                        ? 'text-[#14532D] dark:text-emerald-300'
+                        : 'text-sky-900 dark:text-sky-200'
+                    }`}
+                  >
+                    {cloudSyncState.status === 'connected'
+                      ? `Firebase Cloud Connected (${cloudSyncState.email})`
+                      : cloudSyncState.status === 'wrong_account'
+                        ? `Wrong Google Account (${cloudSyncState.email}) — sign in with ${db.primaryAdminEmail}`
+                        : cloudSyncState.status === 'offline'
+                          ? 'Offline — showing saved local student records'
+                          : 'Firebase Cloud Ready — Connect Google to see every student from all phones'}
+                  </p>
+                  <p className="text-stone-600 dark:text-zinc-300">
+                    {cloudSyncState.status === 'connected'
+                      ? `${cloudSyncState.counts.members} cloud member form(s) · ${cloudSyncState.counts.accounts} cloud account(s)${cloudSyncState.lastSyncLabel ? ` · ${cloudSyncState.lastSyncLabel}` : ''}`
+                      : `Every new registration saves straight to Firebase Firestore cloud. Tap Connect Google Cloud using ${db.primaryAdminEmail} to stream them live here.`}
+                  </p>
+                  {cloudSyncState.error && (
+                    <p className="text-red-700 dark:text-red-300 font-medium pt-0.5">
+                      {cloudSyncState.error}
+                    </p>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {cloudSyncState.status === 'connected' ? (
+                    <>
+                      {onPushLocalToCloud && (
+                        <button
+                          type="button"
+                          disabled={cloudSyncState.busy}
+                          onClick={() => {
+                            void onPushLocalToCloud().then((r) => setLastSyncBanner(r.message));
+                          }}
+                          className="px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold disabled:opacity-60"
+                        >
+                          {cloudSyncState.busy ? 'Backing up...' : 'Backup Existing to Cloud'}
+                        </button>
+                      )}
+                      {onDisconnectCloudSync && (
+                        <button
+                          type="button"
+                          onClick={() => void onDisconnectCloudSync()}
+                          className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-medium hover:bg-white/70 dark:hover:bg-zinc-800"
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    onConnectCloudSync && (
+                      <button
+                        type="button"
+                        disabled={cloudSyncState.busy || cloudSyncState.status === 'offline'}
+                        onClick={() => {
+                          void onConnectCloudSync().then((res) => {
+                            if (res.ok && !res.error) {
+                              setLastSyncBanner('Connected to Firebase Cloud! Loading registrations...');
+                            }
+                          });
+                        }}
+                        className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold disabled:opacity-60"
+                      >
+                        {cloudSyncState.busy
+                          ? 'Connecting...'
+                          : cloudSyncState.status === 'wrong_account'
+                            ? 'Switch Google Account'
+                            : 'Connect Google Cloud'}
+                      </button>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
 
             {lastSyncBanner && (
               <p className="text-xs font-semibold text-[#14532D] dark:text-emerald-400">

@@ -175,6 +175,7 @@ export default function App() {
             '/assets/leaders_2025/ssentumbwe_hamis.jpg',
             '/assets/leaders_2025/nakadama_salama.jpg',
             '/assets/leaders_2025/muduwa_aisha.jpg',
+            '/assets/aistudio/IMG-20261221-WA0001_39d8750c.jpg',
             '/manifest.webmanifest',
           ];
           await Promise.all(
@@ -297,6 +298,7 @@ export default function App() {
           leaders={store.db.leaders}
           currentLeadershipTerm={store.db.currentLeadershipTerm}
           currentUser={store.currentUser}
+          isAdminAuthenticated={store.isAdminAuthenticated}
           onToggleSaveReminder={store.toggleSavedReminder}
         />
       )}
@@ -402,6 +404,10 @@ export default function App() {
           onImportJson={store.importDatabaseJson}
           onResetDemo={store.resetDemoDatabase}
           onSyncMembers={store.syncPrivateStateNow}
+          cloudSyncState={store.cloudSyncState}
+          onConnectCloudSync={store.connectCloudSync}
+          onDisconnectCloudSync={store.disconnectCloudSync}
+          onPushLocalToCloud={store.pushLocalRecordsToCloud}
           onNavigateHome={() => setActiveSection('overview')}
           onNavigateAccount={() => setActiveSection('account')}
         />

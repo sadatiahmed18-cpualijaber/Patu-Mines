@@ -33,6 +33,31 @@ function writeAutoUpdatePref(enabled: boolean): void {
   }
 }
 
+const SHARED_PLATFORM_URL =
+  'https://ais-pre-347zrj2aujgj6shogdolel-782885069280.europe-west1.run.app';
+
+function getPlatformShareUrl(): {
+  url: string;
+  hostname: string;
+  isPreviewUrl: boolean;
+} {
+  if (typeof window === 'undefined') {
+    return {url: SHARED_PLATFORM_URL, hostname: '', isPreviewUrl: false};
+  }
+  const hostname = window.location.hostname;
+  const isDevUrl = hostname.startsWith('ais-dev-');
+  const isPreUrl = hostname.startsWith('ais-pre-');
+  const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+  if (isDevUrl || isLocal) {
+    return {url: SHARED_PLATFORM_URL, hostname, isPreviewUrl: true};
+  }
+  return {
+    url: `${window.location.origin}/`,
+    hostname,
+    isPreviewUrl: isPreUrl,
+  };
+}
+
 interface PWAInstallButtonProps {
   compact?: boolean;
 }
@@ -43,9 +68,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({compact = fal
 
   if (isInstalled) return null;
 
-  const currentHref = typeof window !== 'undefined' ? window.location.href : '';
-  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
-  const isPrivatePreviewUrl = hostname.startsWith('ais-dev-') || hostname.startsWith('ais-pre-');
+  const {url: platformUrl, isPreviewUrl} = getPlatformShareUrl();
 
   const handleInstallClick = async () => {
     if (isInstallable) {
@@ -93,9 +116,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({compact = fal
               </button>
             </div>
 
-            {isInIframe && currentHref && (
+            {isInIframe && platformUrl && (
               <a
-                href={currentHref}
+                href={platformUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full py-2.5 px-3 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
@@ -125,10 +148,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({compact = fal
               </ol>
             )}
 
-            {isPrivatePreviewUrl && (
+            {isPreviewUrl && (
               <p className="text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-800 rounded-lg p-3 leading-relaxed">
-                Tip: If Android says &ldquo;Failed to download&rdquo; on a private preview link,
-                publish the app first and install from the public link.
+                Tip: Publishing the app gives every student a direct public link that installs
+                without needing any extra sign-in.
               </p>
             )}
 
@@ -153,17 +176,15 @@ interface ShareAppButtonProps {
 export const ShareAppButton: React.FC<ShareAppButtonProps> = ({compact = false}) => {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
-  const hostname = typeof window !== 'undefined' ? window.location.hostname : '';
-  const isPrivatePreviewUrl = hostname.startsWith('ais-dev-') || hostname.startsWith('ais-pre-');
-  const shareMessage = `Assalamu Alaikum! Join the BUMSA Nagongera Campus Portal (Busitema University, Est. 2007) — member registration, Quran audio, Qibla compass, events & constitution: ${appUrl}`;
+  const {url: appUrl, isPreviewUrl} = getPlatformShareUrl();
+  const shareMessage = `Assalamu Alaikum! Open the BUMSA Nagongera Campus platform here:\n${appUrl}`;
 
   const handleShare = async () => {
-    if (!isPrivatePreviewUrl && navigator.share) {
+    if (navigator.share) {
       try {
         await navigator.share({
-          title: 'BUMSA Nagongera Campus App',
-          text: 'Busitema University Muslim Students Association — Nagongera Campus Portal',
+          title: 'BUMSA Nagongera Campus Platform',
+          text: 'Assalamu Alaikum! Open the BUMSA Nagongera Campus platform directly:',
           url: appUrl,
         });
         return;
@@ -202,7 +223,7 @@ export const ShareAppButton: React.FC<ShareAppButtonProps> = ({compact = false})
           <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                Share BUMSA Nagongera App
+                Share BUMSA Nagongera Platform
               </h3>
               <button
                 type="button"
@@ -213,27 +234,16 @@ export const ShareAppButton: React.FC<ShareAppButtonProps> = ({compact = false})
                 <X className="w-4 h-4" />
               </button>
             </div>
-            {isPrivatePreviewUrl ? (
-              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/35 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-300 leading-relaxed">
-                <strong className="block text-red-900 dark:text-red-200 mb-1">
-                  Do Not Share This Private Preview Link With Students
-                </strong>
-                You are currently viewing a private workspace preview URL (<strong>{hostname}</strong>).
-                Other students will see <strong>403 Forbidden</strong> if they open it. Publish your
-                app first, then share the public published URL from the published page.
-              </div>
-            ) : (
-              <p className="text-sm text-stone-600 dark:text-zinc-300">
-                Share this portal link with Busitema University Muslim brothers and sisters so they
-                can register and install the app.
-              </p>
-            )}
+            <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
+              When someone clicks this link, it takes them straight to the BUMSA Nagongera Campus
+              platform where they can register, browse, and install the app.
+            </p>
             <div className="flex items-center gap-2">
               <input
                 type="text"
                 readOnly
                 value={appUrl}
-                aria-label="Application URL"
+                aria-label="BUMSA Platform URL"
                 className="flex-1 px-3 py-2 rounded-lg border border-stone-200 dark:border-zinc-700 bg-[#FAF8F4] dark:bg-zinc-900 text-xs font-mono-tabular"
               />
               <button
@@ -246,6 +256,15 @@ export const ShareAppButton: React.FC<ShareAppButtonProps> = ({compact = false})
               </button>
             </div>
             <a
+              href={appUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              Open BUMSA Platform
+            </a>
+            <a
               href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`}
               target="_blank"
               rel="noopener noreferrer"
@@ -253,6 +272,12 @@ export const ShareAppButton: React.FC<ShareAppButtonProps> = ({compact = false})
             >
               Share via WhatsApp Group
             </a>
+            {isPreviewUrl && (
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400 leading-relaxed">
+                Note: Once you publish the app, sharing from the published address guarantees every
+                student opens it directly with zero extra sign-in.
+              </p>
+            )}
           </div>
         </div>
       )}

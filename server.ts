@@ -304,6 +304,44 @@ function normalizeServerLeaders(leaders: unknown[]): {leaders: unknown[]; change
 
     return updated;
   });
+
+  const hasNangobi2025 = next.some((item) => {
+    if (!item || typeof item !== 'object') return false;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === 'string' ? rec.id : '';
+    const nameLower = (typeof rec.fullName === 'string' ? rec.fullName : '')
+      .trim()
+      .toLowerCase();
+    const termNorm = (typeof rec.term === 'string' ? rec.term : '')
+      .trim()
+      .toLowerCase()
+      .replace(/\s+/g, '');
+    return (
+      id === 'ldr-2025-ass-campus-coord' ||
+      (nameLower.includes('nangobi') && nameLower.includes('shagida') && termNorm === '2025/2026')
+    );
+  });
+
+  if (!hasNangobi2025) {
+    next.push({
+      id: 'ldr-2025-ass-campus-coord',
+      rankOrder: 16,
+      fullName: 'Nangobi Shagida',
+      title: 'Ass Campus Coordinator',
+      wing: 'Standing Committees',
+      portfolio: 'Ass Campus Coordinator',
+      facultyProgram: 'Busitema University — Nagongera Campus',
+      yearOfStudy: 'Executive',
+      term: '2025 / 2026',
+      email: '',
+      phone: '',
+      photoUrl: '/assets/aistudio/IMG-20261221-WA0001_39d8750c.jpg',
+      mandate:
+        'Assisted campus-wide student mobilization, coordination, and communication across BUMSA Nagongera activities during the 2025/2026 term.',
+    });
+    changed = true;
+  }
+
   return {leaders: next, changed};
 }
 

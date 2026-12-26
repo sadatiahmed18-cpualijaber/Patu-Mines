@@ -11,11 +11,34 @@ declare global {
   }
 }
 
+const INSTALLED_STORAGE_KEY = 'bumsa_pwa_installed_v1';
+
+function readPersistedInstalled(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    if (window.localStorage.getItem(INSTALLED_STORAGE_KEY) === '1') return true;
+  } catch {
+    // Ignore storage errors
+  }
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    (window.navigator as unknown as {standalone?: boolean}).standalone === true
+  );
+}
+
+function persistInstalledFlag(): void {
+  try {
+    window.localStorage.setItem(INSTALLED_STORAGE_KEY, '1');
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(() =>
     typeof window !== 'undefined' ? (window.__bumsaDeferredPrompt ?? null) : null
   );
-  const [isInstalled, setIsInstalled] = useState(false);
+  const [isInstalled, setIsInstalled] = useState<boolean>(() => readPersistedInstalled());
   const [isIOS, setIsIOS] = useState(false);
   const [isInIframe, setIsInIframe] = useState(false);
 
@@ -23,7 +46,12 @@ export function usePWAInstall() {
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as {standalone?: boolean}).standalone === true;
-    setIsInstalled(isStandalone);
+    if (isStandalone) {
+      persistInstalledFlag();
+      setIsInstalled(true);
+    } else if (readPersistedInstalled()) {
+      setIsInstalled(true);
+    }
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
@@ -40,18 +68,29 @@ export function usePWAInstall() {
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
+      if (readPersistedInstalled()) {
+        setIsInstalled(true);
+        window.__bumsaDeferredPrompt = null;
+        setDeferredPrompt(null);
+        return;
+      }
       const promptEvent = e as BeforeInstallPromptEvent;
       window.__bumsaDeferredPrompt = promptEvent;
       setDeferredPrompt(promptEvent);
     };
 
     const handleInstallReady = () => {
+      if (readPersistedInstalled()) {
+        setIsInstalled(true);
+        return;
+      }
       if (window.__bumsaDeferredPrompt) {
         setDeferredPrompt(window.__bumsaDeferredPrompt);
       }
     };
 
     const handleAppInstalled = () => {
+      persistInstalledFlag();
       setIsInstalled(true);
       window.__bumsaDeferredPrompt = null;
       setDeferredPrompt(null);
@@ -74,6 +113,7 @@ export function usePWAInstall() {
     await activePrompt.prompt();
     const {outcome} = await activePrompt.userChoice;
     if (outcome === 'accepted') {
+      persistInstalledFlag();
       setIsInstalled(true);
       window.__bumsaDeferredPrompt = null;
       setDeferredPrompt(null);
@@ -83,7 +123,7 @@ export function usePWAInstall() {
   };
 
   return {
-    isInstallable: Boolean(deferredPrompt),
+    isInstallable: !isInstalled && Boolean(deferredPrompt),
     isInstalled,
     isIOS,
     isInIframe,

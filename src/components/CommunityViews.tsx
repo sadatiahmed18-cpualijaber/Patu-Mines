@@ -46,6 +46,7 @@ interface AnnouncementsAndRemindersProps {
   leaders: LeaderProfile[];
   currentLeadershipTerm?: string;
   currentUser: StudentAccount | null;
+  isAdminAuthenticated?: boolean;
   onToggleSaveReminder: (id: string) => void;
 }
 
@@ -66,6 +67,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
   leaders,
   currentLeadershipTerm = '2026 / 2027',
   currentUser,
+  isAdminAuthenticated = false,
   onToggleSaveReminder,
 }) => {
   const [filter, setFilter] = useState<'All' | AnnouncementCategory>('All');
@@ -264,15 +266,16 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                   {item.message}
                 </p>
 
-                <ConcernedLeadersStrip
-                  leaders={resolveLiveFeedLeaders(item, leaders, currentLeadershipTerm)}
-                  label={`Concerned Leaders (${currentLeadershipTerm})`}
-                  compact
-                />
+                {isAdminAuthenticated && (
+                  <ConcernedLeadersStrip
+                    leaders={resolveLiveFeedLeaders(item, leaders, currentLeadershipTerm)}
+                    label={`Concerned Leaders (${currentLeadershipTerm})`}
+                    compact
+                  />
+                )}
 
-                <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs text-stone-500 dark:text-zinc-400">
-                  <span>BUMSA Nagongera</span>
-                  {mediaLink && (
+                {mediaLink && (
+                  <div className="pt-2 border-t border-stone-200 dark:border-zinc-800 flex items-center justify-end gap-3 text-xs text-stone-500 dark:text-zinc-400">
                     <a
                       href={mediaLink}
                       target="_blank"
@@ -291,8 +294,8 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                         </>
                       )}
                     </a>
-                  )}
-                </div>
+                  </div>
+                )}
               </article>
             );
           })}
@@ -439,11 +442,13 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                         )}
                         {item.category} · {item.publishedAt}
                       </span>
-                      <span className="font-medium text-stone-600 dark:text-zinc-300">
-                        {leadAuthor
-                          ? `${leadAuthor.fullName} · ${leadAuthor.title}`
-                          : `${item.authorName} · ${item.authorRole}`}
-                      </span>
+                      {isAdminAuthenticated && (
+                        <span className="font-medium text-stone-600 dark:text-zinc-300">
+                          {leadAuthor
+                            ? `${leadAuthor.fullName} · ${leadAuthor.title}`
+                            : `${item.authorName} · ${item.authorRole}`}
+                        </span>
+                      )}
                     </div>
                     <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
                       {item.title}
@@ -451,13 +456,15 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                     <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
                       {item.body}
                     </p>
-                    <div className="pt-2 border-t border-stone-200 dark:border-zinc-800">
-                      <ConcernedLeadersStrip
-                        leaders={concerned}
-                        label={`Concerned Leaders · ${currentLeadershipTerm}`}
-                        compact
-                      />
-                    </div>
+                    {isAdminAuthenticated && (
+                      <div className="pt-2 border-t border-stone-200 dark:border-zinc-800">
+                        <ConcernedLeadersStrip
+                          leaders={concerned}
+                          label={`Concerned Leaders · ${currentLeadershipTerm}`}
+                          compact
+                        />
+                      </div>
+                    )}
                   </article>
                 );
               })

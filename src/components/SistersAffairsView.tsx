@@ -815,10 +815,12 @@ export const SistersAffairsView: React.FC<SistersAffairsViewProps> = ({
                     <p className="text-sm text-stone-700 dark:text-zinc-200 leading-relaxed whitespace-pre-wrap">
                       {post.message}
                     </p>
-                    <p className="text-xs text-stone-500 dark:text-zinc-400 pt-1">
-                      Posted by <span className="font-semibold">{post.authorName}</span> (
-                      {post.authorRole})
-                    </p>
+                    {canManage && (
+                      <p className="text-xs text-stone-500 dark:text-zinc-400 pt-1">
+                        Posted by <span className="font-semibold">{post.authorName}</span> (
+                        {post.authorRole})
+                      </p>
+                    )}
                   </article>
                 ))}
               </div>
