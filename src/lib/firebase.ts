@@ -13,6 +13,7 @@ import {
   doc,
   getDocFromServer,
   getFirestore,
+  initializeFirestore,
   limit,
   onSnapshot,
   orderBy,
@@ -34,7 +35,28 @@ import type {
 const GRAND_ADMIN_EMAIL = 'bategasadati10@gmail.com';
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+function createFirestoreDb() {
+  if (typeof window === 'undefined') {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+  try {
+    return initializeFirestore(
+      app,
+      {
+        // Avoids 10s WebChannel buffering timeouts on mobile proxies & preview iframes
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: { timeoutSeconds: 20 },
+        ignoreUndefinedProperties: true,
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+}
+
+export const db = createFirestoreDb();
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -91,17 +113,43 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+const hasValidFirebaseConfig = Boolean(
+  firebaseConfig?.projectId &&
+    firebaseConfig?.apiKey &&
+    firebaseConfig?.firestoreDatabaseId
+);
+
 async function testConnection() {
+  if (!hasValidFirebaseConfig) {
+    console.error('Please check your Firebase configuration.');
+    return;
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+    // Permission denied means the Firestore backend responded and enforced security rules.
+    if (msg.includes('permission-denied') || msg.includes('insufficient permissions')) {
+      return;
+    }
+    if (msg.includes('the client is offline') || msg.includes('unavailable')) {
+      console.warn(
+        'Cloud Firestore could not be reached right now; the app will stay ready offline and reconnect automatically.'
+      );
+      return;
+    }
+    if (msg.includes('not found') || msg.includes('invalid-argument')) {
       console.error('Please check your Firebase configuration.');
     }
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  void testConnection();
+}
 
 // Helpers matching firebase-blueprint.json verbatim
 const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
@@ -437,8 +485,14 @@ export async function recordDailyAccessToCloud(
     return { ok: true };
   } catch (error) {
     const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-    // Deterministic daily IDs may already exist on repeat visits (update is forbidden).
-    if (msg.includes('permission-denied') || msg.includes('already exists')) {
+    // Deterministic daily IDs may already exist on repeat visits (update is forbidden),
+    // and offline/transient drops should not interrupt app startup.
+    if (
+      msg.includes('permission-denied') ||
+      msg.includes('already exists') ||
+      msg.includes('client is offline') ||
+      msg.includes('unavailable')
+    ) {
       return { ok: false };
     }
     handleFirestoreError(error, OperationType.CREATE, path);
