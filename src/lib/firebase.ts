@@ -11,6 +11,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocFromServer,
   getFirestore,
   initializeFirestore,
@@ -389,9 +390,15 @@ export async function updateCloudMemberStatus(
   status: MemberStatus
 ): Promise<void> {
   if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
-  const path = `member_registrations/${memberId}`;
+  const cleanId = sanitizeId(memberId, 'mem');
+  const path = `member_registrations/${cleanId}`;
   try {
-    await updateDoc(doc(db, 'member_registrations', sanitizeId(memberId, 'mem')), {
+    const memberRef = doc(db, 'member_registrations', cleanId);
+    const snap = await getDoc(memberRef);
+    if (!snap.exists()) {
+      return;
+    }
+    await updateDoc(memberRef, {
       status,
       ...(status === 'Alumni' ? { yearOfStudy: 'Alumni (Graduated)' } : {}),
       updatedAt: serverTimestamp(),
@@ -427,9 +434,15 @@ export async function deleteCloudAccount(accountId: string): Promise<void> {
 
 export async function markCloudNotifRead(notifId: string): Promise<void> {
   if (!isVerifiedGrandAdminUser(auth.currentUser)) return;
-  const path = `admin_notifications/${notifId}`;
+  const cleanId = sanitizeId(notifId, 'notif');
+  const path = `admin_notifications/${cleanId}`;
   try {
-    await updateDoc(doc(db, 'admin_notifications', sanitizeId(notifId, 'notif')), {
+    const notifRef = doc(db, 'admin_notifications', cleanId);
+    const snap = await getDoc(notifRef);
+    if (!snap.exists()) {
+      return;
+    }
+    await updateDoc(notifRef, {
       read: true,
     });
   } catch (error) {
