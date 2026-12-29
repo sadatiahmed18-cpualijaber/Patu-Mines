@@ -212,6 +212,7 @@ interface AdminDashboardViewProps {
 
 type AdminTab =
   | 'overview'
+  | 'alerts'
   | 'members'
   | 'dailyaccess'
   | 'events'
@@ -1040,11 +1041,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       <div className="flex flex-wrap items-center gap-1 p-1 bg-stone-100 dark:bg-zinc-900 rounded-xl border border-stone-200 dark:border-zinc-800 w-fit">
         {(
           [
+            ['overview', 'Overview & Security'],
             [
-              'overview',
+              'alerts',
               unreadNotifs.length > 0
-                ? `Overview & Alerts (${unreadNotifs.length})`
-                : 'Overview & Security',
+                ? `Student Alerts (${unreadNotifs.length})`
+                : `Student Alerts (${db.adminNotifications.length})`,
             ],
             ['members', `Members DB (${db.members.length})`],
             ['dailyaccess', `Daily Access (${todayAccessLogs.length})`],
@@ -1075,35 +1077,94 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       {activeTab === 'overview' && (
         <div className="space-y-8">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+            <button
+              type="button"
+              onClick={() => setActiveTab('alerts')}
+              className="text-left bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 hover:border-[#14532D] dark:hover:border-emerald-600 rounded-xl p-5 transition-colors"
+            >
               <p className="text-xs text-stone-500 dark:text-zinc-400">
                 Unread Student Reg. Alerts
               </p>
               <p className="font-mono-tabular text-2xl font-semibold text-[#14532D] dark:text-emerald-400 mt-1">
                 {unreadNotifs.length}
               </p>
-            </div>
-            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-[11px] font-semibold text-[#14532D] dark:text-emerald-400 mt-1.5">
+                Tap to view alerts →
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('members')}
+              className="text-left bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 hover:border-amber-500 dark:hover:border-amber-600 rounded-xl p-5 transition-colors"
+            >
               <p className="text-xs text-stone-500 dark:text-zinc-400">Pending Member Approvals</p>
               <p className="font-mono-tabular text-2xl font-semibold text-amber-700 dark:text-amber-400 mt-1">
                 {pendingMembers.length}
               </p>
-            </div>
-            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1.5">
+                Tap to open Members DB →
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('donations')}
+              className="text-left bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 hover:border-amber-500 dark:hover:border-amber-600 rounded-xl p-5 transition-colors"
+            >
               <p className="text-xs text-stone-500 dark:text-zinc-400">Unverified Donations</p>
               <p className="font-mono-tabular text-2xl font-semibold text-amber-700 dark:text-amber-400 mt-1">
                 {unverifiedDonations.length}
               </p>
-            </div>
-            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1.5">
+                Tap to open Donations DB →
+              </p>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('members')}
+              className="text-left bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 hover:border-[#14532D] dark:hover:border-emerald-600 rounded-xl p-5 transition-colors"
+            >
               <p className="text-xs text-stone-500 dark:text-zinc-400">
                 Registered Students (Total)
               </p>
               <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-1">
                 {unifiedStudents.length}
               </p>
-            </div>
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400 mt-1.5">
+                Tap to open Members DB →
+              </p>
+            </button>
           </div>
+
+          {unreadNotifs.length > 0 && (
+            <div className="bg-emerald-50/90 dark:bg-emerald-950/40 border-2 border-[#14532D]/35 dark:border-emerald-700/70 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-[#14532D] text-white flex items-center justify-center shrink-0">
+                  <Bell className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-base sm:text-lg font-semibold text-stone-950 dark:text-white">
+                    {unreadNotifs.length} Unread Student Alert
+                    {unreadNotifs.length === 1 ? '' : 's'}
+                  </h2>
+                  <p className="text-xs text-stone-700 dark:text-zinc-200 mt-0.5">
+                    Latest: <strong>{unreadNotifs[0].studentName}</strong> (
+                    {unreadNotifs[0].regNumber}) —{' '}
+                    {unreadNotifs[0].type === 'account_created'
+                      ? 'Created Student Account'
+                      : 'Submitted Membership Registration'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('alerts')}
+                className="px-4 py-2.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+              >
+                <Bell className="w-3.5 h-3.5" />
+                View Student Alerts
+              </button>
+            </div>
+          )}
 
           {/* Daily App Access Summary Shortcut */}
           <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1443,176 +1504,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </p>
           </section>
 
-          {/* Admin-Only Student Registration Notifications */}
-          <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-center shrink-0">
+                <Bell className="w-5 h-5 text-[#14532D] dark:text-emerald-400" />
+              </div>
               <div>
-                <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-[#14532D] dark:text-emerald-400" />
-                  Admin-Only Student Registration Notifications
+                <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                  Student Registration Alerts
                 </h2>
-                <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-                  Only administrators see these alerts whenever a student joins the association or
-                  creates a portal account.
+                <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
+                  <strong>{unreadNotifs.length}</strong> unread ·{' '}
+                  <strong>{db.adminNotifications.length}</strong> total registration alert(s)
                 </p>
               </div>
-              <div className="flex items-center gap-2">
-                {unreadNotifs.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={onMarkAllNotifsRead}
-                    className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800"
-                  >
-                    Mark All Read
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('members')}
-                  className="px-3 py-1.5 rounded-lg bg-[#14532D] text-white text-xs font-semibold hover:bg-[#0F4022]"
-                >
-                  Open Members DB
-                </button>
-              </div>
             </div>
-
-            {adminSession.isPrimaryAdmin && (
-              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="space-y-0.5 min-w-0">
-                  <p className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400 shrink-0" />
-                    Grand Admin Email Alerts:{' '}
-                    <span className="font-mono-tabular">{emailStatusInfo.recipientEmail}</span>
-                  </p>
-                  <p className="text-[11px] text-stone-600 dark:text-zinc-300">
-                    {emailStatusInfo.loading
-                      ? 'Checking Gmail SMTP configuration...'
-                      : emailStatusInfo.configured
-                        ? 'Active via Gmail (SMTP) — automatic email sent on every member or student account registration.'
-                        : 'Awaiting Gmail SMTP setup: add SMTP_USER and SMTP_PASS (16-character Google App Password) in project Secrets.'}
-                  </p>
-                  {emailTestFeedback && (
-                    <p
-                      className={`text-[11px] font-semibold ${
-                        emailTestFeedback.ok
-                          ? 'text-[#14532D] dark:text-emerald-400'
-                          : 'text-amber-700 dark:text-amber-300'
-                      }`}
-                    >
-                      {emailTestFeedback.message}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void handleSendTestEmail()}
-                  disabled={testingEmail || !adminAuth}
-                  className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-white dark:hover:bg-zinc-800 disabled:opacity-50 shrink-0"
-                >
-                  {testingEmail ? 'Sending...' : 'Send Test Email'}
-                </button>
-              </div>
-            )}
-
-            {db.adminNotifications.length === 0 ? (
-              <p className="text-sm text-stone-500 dark:text-zinc-400 py-4">
-                No student registration alerts recorded yet.
-              </p>
-            ) : (
-              <div className="divide-y divide-stone-200 dark:divide-zinc-800 max-h-[300px] overflow-y-auto">
-                {db.adminNotifications.map((notif) => {
-                  const notifPhoto = resolveStudentPhoto(notif.regNumber, notif.email);
-                  const notifInitials = notif.studentName
-                    .split(' ')
-                    .slice(0, 2)
-                    .map((p) => p[0])
-                    .join('')
-                    .toUpperCase();
-                  return (
-                  <div
-                    key={notif.id}
-                    className={`py-3 px-3 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      !notif.read ? 'bg-emerald-50/50 dark:bg-emerald-950/20' : ''
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {notifPhoto ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setViewingStudentPhoto({
-                              fullName: notif.studentName,
-                              regNumber: notif.regNumber,
-                              subtitle: notif.program,
-                              email: notif.email,
-                              photoDataUrl: notifPhoto,
-                            })
-                          }
-                          title={`View photo of ${notif.studentName}`}
-                          className="shrink-0 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all"
-                        >
-                          <img
-                            src={notifPhoto}
-                            alt={notif.studentName}
-                            referrerPolicy="no-referrer"
-                            className="w-10 h-10 object-cover"
-                          />
-                        </button>
-                      ) : (
-                        <div className="w-10 h-10 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-xs font-semibold shrink-0">
-                          {notifInitials}
-                        </div>
-                      )}
-                      <div className="space-y-0.5 min-w-0">
-                        <p className="text-sm font-semibold text-stone-900 dark:text-white">
-                          {notif.studentName}{' '}
-                          <span className="font-mono-tabular text-xs font-normal text-stone-500">
-                            ({notif.regNumber})
-                          </span>
-                        </p>
-                        <p className="text-xs text-stone-600 dark:text-zinc-300">
-                          {notif.type === 'account_created'
-                            ? 'Created Student Account'
-                            : 'Submitted Membership Registration'}{' '}
-                          · {notif.program} · {notif.email}
-                        </p>
-                        <p className="text-[11px] font-mono-tabular text-stone-400 flex flex-wrap items-center gap-2">
-                          <span>{notif.createdAt}</span>
-                          {notif.emailStatus === 'sent' && (
-                            <span className="font-sans font-semibold text-[#14532D] dark:text-emerald-400">
-                              · Email sent
-                            </span>
-                          )}
-                          {notif.emailStatus === 'not_configured' && (
-                            <span className="font-sans font-semibold text-amber-700 dark:text-amber-300">
-                              · Email setup pending
-                            </span>
-                          )}
-                          {notif.emailStatus === 'failed' && (
-                            <span className="font-sans font-semibold text-red-700 dark:text-red-400">
-                              · Email failed
-                            </span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
-                    {!notif.read ? (
-                      <button
-                        type="button"
-                        onClick={() => onMarkNotifRead(notif.id)}
-                        className="px-3 py-1 rounded-md border border-[#14532D] text-[#14532D] dark:text-emerald-400 text-xs font-semibold shrink-0 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
-                      >
-                        Mark Read
-                      </button>
-                    ) : (
-                      <span className="text-xs text-stone-400 shrink-0">Reviewed</span>
-                    )}
-                  </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+            <button
+              type="button"
+              onClick={() => setActiveTab('alerts')}
+              className="px-4 py-2 rounded-lg border border-[#14532D] text-[#14532D] dark:text-emerald-400 dark:border-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              Open Student Alerts
+            </button>
+          </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <section className="lg:col-span-7 bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
@@ -1804,6 +1719,220 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
             </section>
           </div>
+        </div>
+      )}
+
+      {/* TAB: Student Registration Alerts (Dedicated Easy-to-Find View) */}
+      {activeTab === 'alerts' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Unread Alerts</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-[#14532D] dark:text-emerald-400 mt-1">
+                {unreadNotifs.length}
+              </p>
+            </div>
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Reviewed Alerts</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-1">
+                {db.adminNotifications.length - unreadNotifs.length}
+              </p>
+            </div>
+            <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-xl p-5">
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Total Alerts</p>
+              <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-1">
+                {db.adminNotifications.length}
+              </p>
+            </div>
+          </div>
+
+          <section className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white flex items-center gap-2">
+                  <Bell className="w-5 h-5 text-[#14532D] dark:text-emerald-400" />
+                  Student Registration Alerts
+                </h2>
+                <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                  Every new membership form or student portal account shows up here. Unread alerts
+                  appear at the top.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {onSyncMembers && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRefreshStudentsNow()}
+                    disabled={syncingStudents}
+                    className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-stone-50 dark:hover:bg-zinc-800 inline-flex items-center gap-1.5 disabled:opacity-60"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingStudents ? 'animate-spin' : ''}`} />
+                    {syncingStudents ? 'Checking...' : 'Refresh'}
+                  </button>
+                )}
+                {unreadNotifs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={onMarkAllNotifsRead}
+                    className="px-3 py-1.5 rounded-lg border border-[#14532D] text-[#14532D] dark:text-emerald-400 dark:border-emerald-600 text-xs font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                  >
+                    Mark All Read
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('members')}
+                  className="px-3 py-1.5 rounded-lg bg-[#14532D] text-white text-xs font-semibold hover:bg-[#0F4022]"
+                >
+                  Open Members DB
+                </button>
+              </div>
+            </div>
+
+            {adminSession.isPrimaryAdmin && (
+              <div className="rounded-xl border border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/70 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="text-xs font-semibold text-stone-900 dark:text-white flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400 shrink-0" />
+                    Grand Admin Email Alerts:{' '}
+                    <span className="font-mono-tabular">{emailStatusInfo.recipientEmail}</span>
+                  </p>
+                  <p className="text-[11px] text-stone-600 dark:text-zinc-300">
+                    {emailStatusInfo.loading
+                      ? 'Checking Gmail SMTP configuration...'
+                      : emailStatusInfo.configured
+                        ? 'Active via Gmail (SMTP) — automatic email sent on every member or student account registration.'
+                        : 'Awaiting Gmail SMTP setup: add SMTP_USER and SMTP_PASS (16-character Google App Password) in project Secrets.'}
+                  </p>
+                  {emailTestFeedback && (
+                    <p
+                      className={`text-[11px] font-semibold ${
+                        emailTestFeedback.ok
+                          ? 'text-[#14532D] dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-300'
+                      }`}
+                    >
+                      {emailTestFeedback.message}
+                    </p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleSendTestEmail()}
+                  disabled={testingEmail || !adminAuth}
+                  className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold hover:bg-white dark:hover:bg-zinc-800 disabled:opacity-50 shrink-0"
+                >
+                  {testingEmail ? 'Sending...' : 'Send Test Email'}
+                </button>
+              </div>
+            )}
+
+            {db.adminNotifications.length === 0 ? (
+              <p className="text-sm text-stone-500 dark:text-zinc-400 py-6 text-center">
+                No student registration alerts recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-stone-200 dark:divide-zinc-800">
+                {[...db.adminNotifications]
+                  .sort((a, b) => Number(a.read) - Number(b.read))
+                  .map((notif) => {
+                    const notifPhoto = resolveStudentPhoto(notif.regNumber, notif.email);
+                    const notifInitials = notif.studentName
+                      .split(' ')
+                      .slice(0, 2)
+                      .map((p) => p[0])
+                      .join('')
+                      .toUpperCase();
+                    return (
+                      <div
+                        key={notif.id}
+                        className={`py-4 px-3 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                          !notif.read ? 'bg-emerald-50/60 dark:bg-emerald-950/25' : ''
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {notifPhoto ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setViewingStudentPhoto({
+                                  fullName: notif.studentName,
+                                  regNumber: notif.regNumber,
+                                  subtitle: notif.program,
+                                  email: notif.email,
+                                  photoDataUrl: notifPhoto,
+                                })
+                              }
+                              title={`View photo of ${notif.studentName}`}
+                              className="shrink-0 rounded-xl overflow-hidden border border-stone-200 dark:border-zinc-700 hover:ring-2 hover:ring-[#14532D] transition-all"
+                            >
+                              <img
+                                src={notifPhoto}
+                                alt={notif.studentName}
+                                referrerPolicy="no-referrer"
+                                className="w-11 h-11 object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-[#14532D] dark:text-emerald-300 flex items-center justify-center text-xs font-semibold shrink-0">
+                              {notifInitials}
+                            </div>
+                          )}
+                          <div className="space-y-0.5 min-w-0">
+                            <p className="text-sm font-semibold text-stone-900 dark:text-white flex flex-wrap items-center gap-2">
+                              <span>{notif.studentName}</span>
+                              {!notif.read && (
+                                <span className="px-2 py-0.5 rounded-md bg-[#14532D] text-white text-[10px] font-semibold">
+                                  NEW
+                                </span>
+                              )}
+                              <span className="font-mono-tabular text-xs font-normal text-stone-500">
+                                ({notif.regNumber})
+                              </span>
+                            </p>
+                            <p className="text-xs text-stone-600 dark:text-zinc-300">
+                              {notif.type === 'account_created'
+                                ? 'Created Student Account'
+                                : 'Submitted Membership Registration'}{' '}
+                              · {notif.program} · {notif.email}
+                            </p>
+                            <p className="text-[11px] font-mono-tabular text-stone-400 flex flex-wrap items-center gap-2">
+                              <span>{notif.createdAt}</span>
+                              {notif.emailStatus === 'sent' && (
+                                <span className="font-sans font-semibold text-[#14532D] dark:text-emerald-400">
+                                  · Email sent
+                                </span>
+                              )}
+                              {notif.emailStatus === 'not_configured' && (
+                                <span className="font-sans font-semibold text-amber-700 dark:text-amber-300">
+                                  · Email setup pending
+                                </span>
+                              )}
+                              {notif.emailStatus === 'failed' && (
+                                <span className="font-sans font-semibold text-red-700 dark:text-red-400">
+                                  · Email failed
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                        {!notif.read ? (
+                          <button
+                            type="button"
+                            onClick={() => onMarkNotifRead(notif.id)}
+                            className="px-3.5 py-2 rounded-lg border border-[#14532D] text-[#14532D] dark:text-emerald-400 dark:border-emerald-600 text-xs font-semibold shrink-0 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                          >
+                            Mark Read
+                          </button>
+                        ) : (
+                          <span className="text-xs text-stone-400 shrink-0">Reviewed</span>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+          </section>
         </div>
       )}
 
