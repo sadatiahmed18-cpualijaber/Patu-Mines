@@ -41,6 +41,7 @@ import {AnnouncementPoster} from './AnnouncementPoster';
 interface DashboardOverviewProps {
   db: BumsaDatabaseState;
   isAdminAuthenticated?: boolean;
+  isPrimaryAdmin?: boolean;
   onNavigate: (section: NavSection) => void;
   onForceSync?: () => Promise<{ok: boolean; updated: boolean; message: string}>;
 }
@@ -48,6 +49,7 @@ interface DashboardOverviewProps {
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   db,
   isAdminAuthenticated = false,
+  isPrimaryAdmin = false,
   onNavigate,
   onForceSync,
 }) => {
@@ -472,15 +474,28 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
           className="text-left bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 hover:border-stone-300 dark:hover:border-zinc-700 rounded-xl p-5 transition-colors"
         >
           <div className="flex items-center justify-between text-stone-500 dark:text-zinc-400 text-xs font-medium">
-            <span>Registered Members</span>
+            <span>{isPrimaryAdmin ? 'Registered Members' : 'Member Registration'}</span>
             <Users className="w-4 h-4" />
           </div>
-          <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-2">
-            {db.members.length}
-          </p>
-          <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1 tabular-nums">
-            {activeMembersCount} verified active · {db.members.length - activeMembersCount} pending
-          </p>
+          {isPrimaryAdmin ? (
+            <>
+              <p className="font-mono-tabular text-2xl font-semibold text-stone-950 dark:text-white mt-2">
+                {db.members.length}
+              </p>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1 tabular-nums">
+                {activeMembersCount} verified active · {db.members.length - activeMembersCount} pending
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="font-display text-xl font-semibold text-stone-950 dark:text-white mt-2">
+                Join BUMSA
+              </p>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-1">
+                Private &amp; confidential registry
+              </p>
+            </>
+          )}
         </button>
 
         <button

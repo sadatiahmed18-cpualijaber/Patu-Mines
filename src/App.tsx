@@ -45,7 +45,12 @@ export default function App() {
   const [showSplash, setShowSplash] = useState(true);
 
   const store = useBumsaStore();
-  const unreadAdminNotifs = store.db.adminNotifications.filter((n) => !n.read).length;
+  const isPrimaryAdmin = Boolean(
+    store.isAdminAuthenticated && store.adminSession?.isPrimaryAdmin
+  );
+  const unreadAdminNotifs = isPrimaryAdmin
+    ? store.db.adminNotifications.filter((n) => !n.read).length
+    : 0;
 
   useEffect(() => {
     const checkPrivateAdminTrigger = () => {
@@ -253,6 +258,7 @@ export default function App() {
         <DashboardOverview
           db={store.db}
           isAdminAuthenticated={store.isAdminAuthenticated}
+          isPrimaryAdmin={isPrimaryAdmin}
           onNavigate={setActiveSection}
           onForceSync={store.forceSyncNow}
         />
@@ -316,6 +322,7 @@ export default function App() {
         <MembersView
           memberCount={store.db.members.length}
           isAdminAuthenticated={store.isAdminAuthenticated}
+          isPrimaryAdmin={isPrimaryAdmin}
           onNavigateAdmin={() => setActiveSection('admin')}
           onRegisterMember={store.addMember}
         />

@@ -7,6 +7,7 @@ import {readAndResizeImageFile} from '../utils/imageResize';
 interface MembersViewProps {
   memberCount: number;
   isAdminAuthenticated: boolean;
+  isPrimaryAdmin?: boolean;
   onNavigateAdmin: () => void;
   onRegisterMember: (
     payload: Omit<Member, 'id' | 'joinedAt' | 'status'>
@@ -31,6 +32,7 @@ const COMMITTEES = [
 export const MembersView: React.FC<MembersViewProps> = ({
   memberCount,
   isAdminAuthenticated,
+  isPrimaryAdmin = false,
   onNavigateAdmin,
   onRegisterMember,
 }) => {
@@ -120,10 +122,21 @@ export const MembersView: React.FC<MembersViewProps> = ({
           </p>
         </div>
         <div className="text-sm">
-          <p className="text-xs text-stone-500 dark:text-zinc-400">Registered Campus Ummah</p>
-          <p className="font-mono-tabular text-xl font-semibold text-[#14532D] dark:text-emerald-400">
-            {memberCount} Members
-          </p>
+          {isPrimaryAdmin ? (
+            <>
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Registered Campus Ummah</p>
+              <p className="font-mono-tabular text-xl font-semibold text-[#14532D] dark:text-emerald-400">
+                {memberCount} Members
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-stone-500 dark:text-zinc-400">Registry Privacy</p>
+              <p className="font-display text-base font-semibold text-[#14532D] dark:text-emerald-400">
+                Private &amp; Confidential
+              </p>
+            </>
+          )}
         </div>
       </div>
 
@@ -405,7 +418,7 @@ export const MembersView: React.FC<MembersViewProps> = ({
               BUMSA Nagongera Office. When you submit your form, your registration is recorded
               securely and a confirmation notice is prepared for your registered email.
             </p>
-            {isAdminAuthenticated && (
+            {isPrimaryAdmin && (
               <button
                 type="button"
                 onClick={onNavigateAdmin}
