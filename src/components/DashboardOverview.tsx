@@ -34,6 +34,7 @@ import {
 import {BumsaPrayerClock} from './BumsaPrayerClock';
 import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
+import {QuranReminderPoster} from './QuranReminderPoster';
 
 interface DashboardOverviewProps {
   db: BumsaDatabaseState;
@@ -131,7 +132,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const pinnedAnnouncements = [...db.announcements]
     .sort((a, b) => Number(b.pinned) - Number(a.pinned))
     .slice(0, 3);
-  const todaysReminder = getTodayQuranReminder(now);
+  const latestIbnKathirReminder = [...db.reminders]
+    .filter((r) => r.category === 'Quran' && r.id.startsWith('ibn-kathir-'))
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const todaysReminder = latestIbnKathirReminder ?? getTodayQuranReminder(now);
   const todaysSiyarStory = getTodaySiyarStory(now);
   const latestFeed = db.liveFeed.slice(0, 2);
 
@@ -532,41 +536,21 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       {/* Two-Column Daily Reminder + Announcements & Events */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-5 space-y-6">
-          {/* Daily Qur'an Verse Reminder (Changes Automatically Every Day) */}
-          <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7 flex flex-col justify-between">
-            <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
-                <span className="font-semibold text-[#14532D] dark:text-emerald-400">
-                  Daily Qur&apos;an Reminder
-                </span>
-                <span className="tabular-nums">{todaysReminder.date}</span>
-              </div>
-              <h2 className="font-display text-2xl font-semibold text-stone-950 dark:text-white">
-                {todaysReminder.title}
-              </h2>
-              <p className="font-arabic text-2xl leading-loose text-[#14532D] dark:text-emerald-300 pt-1">
-                {todaysReminder.arabicText}
-              </p>
-              <blockquote className="text-sm font-medium text-stone-800 dark:text-zinc-200 italic leading-relaxed">
-                &ldquo;{todaysReminder.translation}&rdquo;
-              </blockquote>
-              <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
-                {todaysReminder.source}
-              </p>
-              <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
-                {todaysReminder.reflection}
-              </p>
-            </div>
-            <div className="pt-5">
-              <button
-                type="button"
-                onClick={() => onNavigate('community')}
-                className="text-sm font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5"
-              >
-                Read daily Qur&apos;an verses &amp; stories
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+          {/* Daily Qur'an Verse Reminder Poster (Auto-Posted Daily from Tafsir Ibn Kathir) */}
+          <div className="space-y-3">
+            <QuranReminderPoster
+              reminder={todaysReminder}
+              isToday
+              logoSrc={logoSrc}
+            />
+            <button
+              type="button"
+              onClick={() => onNavigate('community')}
+              className="text-sm font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5"
+            >
+              View all daily posters &amp; stories
+              <ArrowRight className="w-4 h-4" />
+            </button>
           </div>
 
           {/* Daily Story from Siyar A'lam an-Nubala (Imam adh-Dhahabi) */}

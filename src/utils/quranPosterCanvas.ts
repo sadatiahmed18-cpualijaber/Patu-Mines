@@ -96,10 +96,19 @@ function drawGoldDivider(
 
 export async function renderQuranReminderPosterBlob(
   reminder: DailyReminder,
-  options?: {isIbnKathir?: boolean}
+  options?: {isIbnKathir?: boolean; logoSrc?: string}
 ): Promise<Blob> {
-  if (typeof document !== 'undefined' && document.fonts?.ready) {
+  if (typeof document !== 'undefined' && document.fonts) {
     try {
+      await Promise.allSettled([
+        document.fonts.load('400 54px "Amiri Quran"'),
+        document.fonts.load('400 54px "Amiri"'),
+        document.fonts.load('600 38px "Fraunces"'),
+        document.fonts.load('italic 400 31px "Fraunces"'),
+        document.fonts.load('700 34px "Fraunces"'),
+        document.fonts.load('600 22px "Plus Jakarta Sans"'),
+        document.fonts.load('400 24px "Plus Jakarta Sans"'),
+      ]);
       await document.fonts.ready;
     } catch {
       // Proceed with available fonts
@@ -112,6 +121,7 @@ export async function renderQuranReminderPosterBlob(
     options?.isIbnKathir ??
     (reminder.id.startsWith('ibn-kathir-') ||
       reminder.source.toLowerCase().includes('ibn kathir'));
+  const resolvedLogoSrc = options?.logoSrc || '/bumsa-icon-192.png';
 
   // Measure heights first using a scratch canvas
   const measureCanvas = document.createElement('canvas');
@@ -313,7 +323,15 @@ export async function renderQuranReminderPosterBlob(
   ctx.lineTo(width - 92, footerTop);
   ctx.stroke();
 
-  const logoImg = await loadSameOriginImage('/bumsa-icon-192.png');
+  const safeLogoUrl =
+    resolvedLogoSrc.startsWith('data:') || resolvedLogoSrc.startsWith('/')
+      ? resolvedLogoSrc
+      : '/bumsa-icon-192.png';
+  const logoImg =
+    (await loadSameOriginImage(safeLogoUrl)) ??
+    (safeLogoUrl !== '/bumsa-icon-192.png'
+      ? await loadSameOriginImage('/bumsa-icon-192.png')
+      : null);
   const brandTitle = 'BUMSA Nagongera Campus';
   const brandSub = 'Busitema University Muslim Students Association';
 

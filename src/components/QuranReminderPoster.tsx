@@ -1,50 +1,36 @@
-import React, {useState} from 'react';
-import {Bookmark, Check, Copy, Download, MessageCircle} from 'lucide-react';
+import React, {useEffect, useRef, useState} from 'react';
+import {Bookmark, Check, Copy, Download, Maximize2, MessageCircle, Share2, X} from 'lucide-react';
 import {DailyReminder} from '../types/bumsa';
-import {downloadQuranReminderPoster} from '../utils/quranPosterCanvas';
+import {renderQuranReminderPosterBlob} from '../utils/quranPosterCanvas';
 import {buildWhatsappShareHref} from '../utils/whatsappHelpers';
 
 interface QuranReminderPosterProps {
   reminder: DailyReminder;
   isToday?: boolean;
-  isSaved: boolean;
-  isCopied: boolean;
-  showBookmark: boolean;
-  onCopy: (rem: DailyReminder) => void;
-  onToggleSave: (id: string) => void;
+  logoSrc?: string;
+  isSaved?: boolean;
+  isCopied?: boolean;
+  showBookmark?: boolean;
+  onCopy?: (rem: DailyReminder) => void;
+  onToggleSave?: (id: string) => void;
 }
-
-const CornerStar: React.FC<{className?: string}> = ({className = ''}) => (
-  <svg
-    viewBox="0 0 32 32"
-    fill="none"
-    aria-hidden="true"
-    className={`w-6 h-6 text-[#C8A464]/35 pointer-events-none select-none ${className}`}
-  >
-    <rect x="8" y="8" width="16" height="16" stroke="currentColor" strokeWidth="1.2" />
-    <rect
-      x="8"
-      y="8"
-      width="16"
-      height="16"
-      transform="rotate(45 16 16)"
-      stroke="currentColor"
-      strokeWidth="1.2"
-    />
-    <circle cx="16" cy="16" r="3" stroke="currentColor" strokeWidth="1" />
-  </svg>
-);
 
 export const QuranReminderPoster: React.FC<QuranReminderPosterProps> = ({
   reminder,
   isToday = false,
-  isSaved,
-  isCopied,
-  showBookmark,
+  logoSrc,
+  isSaved = false,
+  isCopied = false,
+  showBookmark = false,
   onCopy,
   onToggleSave,
 }) => {
-  const [downloading, setDownloading] = useState(false);
+  const [posterUrl, setPosterUrl] = useState<string | null>(null);
+  const [renderFailed, setRenderFailed] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [localCopied, setLocalCopied] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const blobRef = useRef<Blob | null>(null);
 
   const isIbnKathir =
     reminder.id.startsWith('ibn-kathir-') ||
@@ -63,93 +49,228 @@ export const QuranReminderPoster: React.FC<QuranReminderPosterProps> = ({
     'BUMSA Nagongera Campus',
   ].join('\n');
 
-  const handleDownloadPoster = async () => {
-    setDownloading(true);
+  useEffect(() => {
+    let active = true;
+    let createdUrl: string | null = null;
+    setRenderFailed(false);
+
+    renderQuranReminderPosterBlob(reminder, {isIbnKathir, logoSrc})
+      .then((blob) => {
+        if (!active) return;
+        blobRef.current = blob;
+        createdUrl = URL.createObjectURL(blob);
+        setPosterUrl(createdUrl);
+      })
+      .catch(() => {
+        if (!active) return;
+        setRenderFailed(true);
+      });
+
+    return () => {
+      active = false;
+      if (createdUrl) {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [
+    reminder.id,
+    reminder.date,
+    reminder.title,
+    reminder.arabicText,
+    reminder.translation,
+    reminder.source,
+    reminder.reflection,
+    isIbnKathir,
+    logoSrc,
+  ]);
+
+  const fileName = `BUMSA-Nagongera-Quran-${reminder.date}.png`;
+
+  const handleDownload = async () => {
     try {
-      await downloadQuranReminderPoster(reminder, {isIbnKathir});
+      const blob =
+        blobRef.current ?? (await renderQuranReminderPosterBlob(reminder, {isIbnKathir, logoSrc}));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch {
-      // Ignore transient canvas failure silently
-    } finally {
-      setDownloading(false);
+      // Ignore transient canvas failure
     }
   };
 
+  const handleShareImage = async () => {
+    setSharing(true);
+    try {
+      const blob =
+        blobRef.current ?? (await renderQuranReminderPosterBlob(reminder, {isIbnKathir, logoSrc}));
+      const file = new File([blob], fileName, {type: 'image/png'});
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({files: [file]}) &&
+        typeof navigator.share === 'function'
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `BUMSA Nagongera Campus — ${reminder.title}`,
+          text: `${reminder.title}\n${reminder.source}\nBUMSA Nagongera Campus`,
+        });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setSharing(false);
+        return;
+      }
+    } finally {
+      setSharing(false);
+    }
+
+    // Fallback: open the full-screen poster image so the user can save or share directly
+    if (posterUrl) {
+      setLightboxOpen(true);
+    } else {
+      await handleDownload();
+    }
+  };
+
+  const handleCopy = async () => {
+    if (onCopy) {
+      onCopy(reminder);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(
+        `${reminder.title}\n\n${reminder.arabicText}\n"${reminder.translation}"\n— ${reminder.source}\n\n${reminder.reflection}\n\nBUMSA Nagongera Campus`
+      );
+      setLocalCopied(true);
+      window.setTimeout(() => setLocalCopied(false), 2000);
+    } catch {
+      // Ignore clipboard denial
+    }
+  };
+
+  const copiedState = isCopied || localCopied;
+
   return (
-    <article
-      className={`relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#092615] via-[#124627] to-[#071D10] text-white shadow-lg ${
-        isToday
-          ? 'ring-2 ring-[#C8A464]/70'
-          : 'ring-1 ring-[#C8A464]/35'
-      }`}
-    >
-      {/* Subtle gold radial ambient highlight */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_28%,rgba(200,164,100,0.16),transparent_62%)]"
-      />
+    <>
+      <article
+        className={`rounded-2xl overflow-hidden bg-white dark:bg-[#121916] border transition-shadow ${
+          isToday
+            ? 'border-[#C8A464]/70 dark:border-[#C8A464]/60 shadow-md'
+            : 'border-stone-200 dark:border-zinc-800 shadow-sm'
+        }`}
+      >
+        {/* Top bar label */}
+        <div className="px-4 py-2.5 flex items-center justify-between gap-2 border-b border-stone-200 dark:border-zinc-800 bg-[#FAF8F4] dark:bg-zinc-900/60">
+          <span className="text-[11px] font-semibold text-[#14532D] dark:text-emerald-400 truncate">
+            {isToday ? "Today's Poster · " : ''}
+            {isIbnKathir ? 'Tafsir Ibn Kathir' : "Daily Qur'an Reminder"}
+          </span>
+          <span className="text-[11px] font-mono-tabular text-stone-500 dark:text-zinc-400 shrink-0">
+            {reminder.date}
+          </span>
+        </div>
 
-      {/* Inner gold poster frame */}
-      <div className="relative m-2.5 sm:m-3 rounded-xl border border-[#C8A464]/45 px-5 pt-5 pb-4 sm:px-6 sm:pt-6 sm:pb-5 flex flex-col justify-between gap-4">
-        {/* Corner geometric ornaments */}
-        <CornerStar className="absolute top-2.5 left-2.5" />
-        <CornerStar className="absolute top-2.5 right-2.5" />
-        <CornerStar className="absolute bottom-2.5 left-2.5" />
-        <CornerStar className="absolute bottom-2.5 right-2.5" />
-
-        {/* Poster header bar */}
-        <div className="flex items-start justify-between gap-3 pt-1">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#E6C98C]">
-              {isToday ? "Today's Verse · " : ''}
-              {isIbnKathir ? 'Tafsir Ibn Kathir' : "Daily Qur'an Reminder"}
-            </p>
-            <p className="text-[11px] font-mono-tabular text-[#F3EFE6]/70 mt-0.5">
-              {reminder.date}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
+        {/* Real generated PNG poster image */}
+        <div className="bg-[#092615] relative">
+          {posterUrl ? (
             <button
               type="button"
-              onClick={handleDownloadPoster}
-              disabled={downloading}
-              className="p-1.5 rounded-md border border-[#C8A464]/45 bg-black/25 hover:bg-[#C8A464]/20 text-[#F7E4B5] transition-colors disabled:opacity-60"
-              title="Download poster image"
-              aria-label="Download poster image"
+              onClick={() => setLightboxOpen(true)}
+              className="group relative block w-full focus:outline-none"
+              aria-label={`View full poster image for ${reminder.title}`}
             >
-              <Download className={`w-3.5 h-3.5 ${downloading ? 'animate-pulse' : ''}`} />
+              <img
+                src={posterUrl}
+                alt={`Daily Qur'an Reminder poster: ${reminder.title} — BUMSA Nagongera Campus`}
+                className="w-full h-auto block select-auto"
+              />
+              <span className="opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-black/65 text-white text-[11px] font-medium">
+                <Maximize2 className="w-3 h-3" />
+                View Full Image
+              </span>
             </button>
+          ) : renderFailed ? (
+            <div className="p-6 text-center space-y-3 bg-gradient-to-br from-[#092615] via-[#124627] to-[#071D10] text-white">
+              <p className="font-display text-lg font-semibold">{reminder.title}</p>
+              <p className="font-arabic-uthmani text-2xl leading-loose text-[#FDF6E3]">
+                {reminder.arabicText}
+              </p>
+              <p className="text-sm italic text-[#F3EFE6]">&ldquo;{reminder.translation}&rdquo;</p>
+              <p className="text-xs text-[#D9BC82]">{reminder.source}</p>
+              <p className="text-xs text-[#F3F4F1]/90 leading-relaxed">{reminder.reflection}</p>
+              <p className="pt-3 border-t border-[#C8A464]/45 font-display text-sm font-bold text-[#F7E4B5]">
+                BUMSA Nagongera Campus
+              </p>
+            </div>
+          ) : (
+            <div className="aspect-[4/5] w-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-[#092615] via-[#124627] to-[#071D10] text-[#E6C98C] p-6 text-center">
+              <div className="w-7 h-7 rounded-full border-2 border-[#C8A464]/35 border-t-[#E6C98C] animate-spin" />
+              <p className="text-xs font-medium tracking-wide">Preparing poster image...</p>
+            </div>
+          )}
+        </div>
+
+        {/* Crisp action bar under the poster image */}
+        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 dark:border-zinc-800 bg-white dark:bg-[#121916]">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Save Image
+            </button>
+            <button
+              type="button"
+              onClick={handleShareImage}
+              disabled={sharing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-[#14532D] dark:text-emerald-300 text-xs font-semibold transition-colors disabled:opacity-60"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              Share
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
             <a
               href={buildWhatsappShareHref(shareMessage)}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-1.5 rounded-md border border-emerald-400/40 bg-emerald-950/60 hover:bg-emerald-900/70 text-emerald-200 transition-colors"
-              title="Share to WhatsApp"
-              aria-label="Share poster to WhatsApp"
+              className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300"
+              title="Send text to WhatsApp"
+              aria-label="Send text to WhatsApp"
             >
               <MessageCircle className="w-3.5 h-3.5" />
             </a>
             <button
               type="button"
-              onClick={() => onCopy(reminder)}
-              className="p-1.5 rounded-md border border-white/20 bg-black/20 hover:bg-white/10 text-[#F3EFE6] transition-colors"
+              onClick={handleCopy}
+              className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300"
               title="Copy verse text"
               aria-label="Copy verse text"
             >
-              {isCopied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-300" />
+              {copiedState ? (
+                <Check className="w-3.5 h-3.5 text-emerald-600" />
               ) : (
                 <Copy className="w-3.5 h-3.5" />
               )}
             </button>
-            {showBookmark && (
+            {showBookmark && onToggleSave && (
               <button
                 type="button"
                 onClick={() => onToggleSave(reminder.id)}
                 className={`p-1.5 rounded-md border transition-colors ${
                   isSaved
-                    ? 'border-[#E6C98C] bg-[#C8A464]/30 text-[#F7E4B5]'
-                    : 'border-white/20 bg-black/20 hover:bg-white/10 text-[#F3EFE6]'
+                    ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:bg-emerald-950/60 dark:text-emerald-300'
+                    : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800'
                 }`}
                 title={isSaved ? 'Remove bookmark' : 'Bookmark verse'}
                 aria-label={isSaved ? 'Remove bookmark' : 'Bookmark verse'}
@@ -159,62 +280,49 @@ export const QuranReminderPoster: React.FC<QuranReminderPosterProps> = ({
             )}
           </div>
         </div>
+      </article>
 
-        {/* Poster centerpiece */}
-        <div className="text-center space-y-4 py-1">
-          <h3 className="font-display text-lg sm:text-xl font-semibold text-white leading-snug">
-            {reminder.title}
-          </h3>
-
-          <p className="font-arabic-uthmani text-2xl sm:text-[26px] leading-[2.05] text-[#FDF6E3] px-1">
-            {reminder.arabicText}
-          </p>
-
-          {/* Antique gold diamond divider */}
-          <div className="flex items-center justify-center gap-3 py-0.5" aria-hidden="true">
-            <span className="h-px w-16 bg-[#C8A464]/50" />
-            <span className="w-2 h-2 rotate-45 bg-[#D4B06A]" />
-            <span className="h-px w-16 bg-[#C8A464]/50" />
-          </div>
-
-          <p className="font-display text-[15px] italic text-[#F3EFE6] leading-relaxed">
-            &ldquo;{reminder.translation}&rdquo;
-          </p>
-
-          <p className="text-xs font-semibold tracking-wide text-[#D9BC82]">
-            {reminder.source}
-          </p>
-        </div>
-
-        {/* Tafsir Ibn Kathir commentary inset */}
-        {reminder.reflection && (
-          <div className="rounded-xl bg-black/25 border border-[#C8A464]/25 p-4 text-center space-y-1.5">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#E6C98C]">
-              {isIbnKathir ? 'Tafsir Ibn Kathir' : 'Reflection'}
-            </p>
-            <p className="text-xs sm:text-[13px] text-[#F3F4F1]/90 leading-relaxed">
-              {reminder.reflection}
-            </p>
-          </div>
-        )}
-
-        {/* Grounded branded footer explicitly naming BUMSA Nagongera Campus */}
-        <footer className="pt-3.5 mt-1 border-t border-[#C8A464]/45 flex flex-col items-center text-center gap-1">
-          <div className="flex items-center justify-center gap-2">
-            <img
-              src="/bumsa-icon-192.png"
-              alt="BUMSA logo"
-              className="w-6 h-6 rounded-full ring-1 ring-[#C8A464]/70 object-cover shrink-0"
-            />
-            <span className="font-display text-sm sm:text-base font-bold tracking-wide text-[#F7E4B5]">
-              BUMSA Nagongera Campus
+      {/* Full-screen lightbox for viewing/long-pressing the poster image */}
+      {lightboxOpen && posterUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 gap-3"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Daily Qur'an Reminder poster"
+          onClick={() => setLightboxOpen(false)}
+        >
+          <div className="w-full max-w-md flex items-center justify-between text-white">
+            <span className="text-xs font-medium text-white/80 truncate">
+              Hold image to save or use Download
             </span>
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(false)}
+              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white"
+              aria-label="Close full image"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <p className="text-[10px] text-[#F3EFE6]/65 tracking-wide">
-            Busitema University Muslim Students Association
-          </p>
-        </footer>
-      </div>
-    </article>
+          <img
+            src={posterUrl}
+            alt={`Daily Qur'an Reminder poster: ${reminder.title} — BUMSA Nagongera Campus`}
+            className="max-h-[80vh] w-auto rounded-xl shadow-2xl border border-[#C8A464]/40"
+            onClick={(e) => e.stopPropagation()}
+          />
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleDownload();
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download Poster Image (PNG)
+          </button>
+        </div>
+      )}
+    </>
   );
 };
