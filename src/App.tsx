@@ -377,6 +377,7 @@ export default function App() {
           onMarkNotifRead={store.markAdminNotificationRead}
           onMarkAllNotifsRead={store.markAllAdminNotificationsRead}
           onUpdateMemberStatus={store.updateMemberStatus}
+          onRegisterMember={store.addMember}
           onAdminUpdateMember={store.adminUpdateMemberDetails}
           onAdminUpdateAccount={store.adminUpdateAccountDetails}
           onDeleteMember={store.deleteMember}

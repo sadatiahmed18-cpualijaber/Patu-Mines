@@ -57,6 +57,8 @@ import {
   LeaderProfile,
   LiveFeedCategory,
   LiveFeedItem,
+  Member,
+  MemberGender,
   MemberStatus,
   ProjectProduct,
   ProjectProductCategory,
@@ -110,6 +112,9 @@ interface AdminDashboardViewProps {
   onMarkNotifRead: (id: string) => void;
   onMarkAllNotifsRead: () => void;
   onUpdateMemberStatus: (id: string, status: MemberStatus) => void;
+  onRegisterMember?: (
+    input: Omit<Member, 'id' | 'joinedAt' | 'status'> & {status?: MemberStatus}
+  ) => {ok: boolean; error?: string; member?: Member};
   onAdminUpdateMember: (
     memberId: string,
     patch: {
@@ -246,6 +251,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onMarkNotifRead,
   onMarkAllNotifsRead,
   onUpdateMemberStatus,
+  onRegisterMember,
   onAdminUpdateMember,
   onAdminUpdateAccount,
   onDeleteMember,
@@ -598,6 +604,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [prodPhoto, setProdPhoto] = useState<string>('');
   const [prodInStock, setProdInStock] = useState(true);
   const [prodStatusMsg, setProdStatusMsg] = useState('');
+
+  // Grand Admin direct Member Registration form state
+  const [showAdminRegForm, setShowAdminRegForm] = useState(false);
+  const [newMemFullName, setNewMemFullName] = useState('');
+  const [newMemRegNo, setNewMemRegNo] = useState('');
+  const [newMemEmail, setNewMemEmail] = useState('');
+  const [newMemPhone, setNewMemPhone] = useState('');
+  const [newMemGender, setNewMemGender] = useState<MemberGender>('Brother');
+  const [newMemFaculty, setNewMemFaculty] = useState('Faculty of Science & Education');
+  const [newMemProgram, setNewMemProgram] = useState('');
+  const [newMemYear, setNewMemYear] = useState('Year 1');
+  const [newMemResidence, setNewMemResidence] = useState('');
+  const [newMemCommittee, setNewMemCommittee] = useState('General Member');
+  const [newMemStatus, setNewMemStatus] = useState<MemberStatus>('Active');
+  const [newMemPhoto, setNewMemPhoto] = useState('');
+  const [newMemError, setNewMemError] = useState('');
 
   // Private Primary Admin Credentials Editor (only viewable by Primary Admin after unlock)
   const [showAdminCreds, setShowAdminCreds] = useState(false);
@@ -2218,6 +2240,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   className="pl-8 pr-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs"
                 />
               </div>
+              {adminSession.isPrimaryAdmin && onRegisterMember && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNewMemError('');
+                    setShowAdminRegForm((prev) => !prev);
+                  }}
+                  className="px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+                >
+                  {showAdminRegForm ? (
+                    <>
+                      <X className="w-3.5 h-3.5" />
+                      Close Form
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      Register Member
+                    </>
+                  )}
+                </button>
+              )}
               {onSyncMembers && (
                 <button
                   type="button"
@@ -2286,6 +2330,222 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             <p className="text-xs font-medium text-[#14532D] dark:text-emerald-400">
               {memberActionFeedback}
             </p>
+          )}
+
+          {showAdminRegForm && adminSession.isPrimaryAdmin && onRegisterMember && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setNewMemError('');
+                const fullName = newMemFullName.trim();
+                const regNumber = newMemRegNo.trim().toUpperCase();
+                const email = newMemEmail.trim();
+                const phone = newMemPhone.trim();
+                const program = newMemProgram.trim();
+                if (!fullName || !regNumber || !email || !phone || !program) {
+                  setNewMemError('Please fill in all required member fields.');
+                  return;
+                }
+                const res = onRegisterMember({
+                  fullName,
+                  regNumber,
+                  email,
+                  phone,
+                  gender: newMemGender,
+                  faculty: newMemFaculty.trim() || 'Faculty of Science & Education',
+                  program,
+                  yearOfStudy: newMemYear,
+                  residence: newMemResidence.trim() || 'Nagongera Campus',
+                  hostel: newMemResidence.trim() || undefined,
+                  committee: newMemCommittee.trim() || 'General Member',
+                  status: newMemStatus,
+                  photoDataUrl: newMemPhoto || undefined,
+                });
+                if (!res.ok) {
+                  setNewMemError(res.error || 'Could not register member.');
+                  return;
+                }
+                setNewMemFullName('');
+                setNewMemRegNo('');
+                setNewMemEmail('');
+                setNewMemPhone('');
+                setNewMemGender('Brother');
+                setNewMemProgram('');
+                setNewMemYear('Year 1');
+                setNewMemResidence('');
+                setNewMemCommittee('General Member');
+                setNewMemStatus('Active');
+                setNewMemPhoto('');
+                setShowAdminRegForm(false);
+                setMemberActionFeedback(
+                  `Registered ${fullName} (${regNumber}) as ${res.member?.status ?? newMemStatus}.`
+                );
+              }}
+              className="rounded-xl border border-[#14532D]/30 dark:border-emerald-800 bg-[#FAF8F4] dark:bg-zinc-900/60 p-5 space-y-4"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-base font-semibold text-stone-950 dark:text-white">
+                    Register New BUMSA Member (Grand Admin)
+                  </h3>
+                  <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                    Saves directly to the member registry and syncs to the cloud database.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAdminRegForm(false)}
+                  className="p-1 rounded-md text-stone-500 hover:bg-stone-200/70 dark:hover:bg-zinc-800"
+                  aria-label="Close register member form"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {newMemError && (
+                <p className="text-xs font-medium text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-lg px-3 py-2">
+                  {newMemError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={newMemFullName}
+                  onChange={(e) => setNewMemFullName(e.target.value)}
+                  placeholder="Full Name *"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newMemRegNo}
+                  onChange={(e) => setNewMemRegNo(e.target.value)}
+                  placeholder="Reg. Number (e.g. BU/UP/2025/0012) *"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm uppercase"
+                />
+                <input
+                  type="email"
+                  required
+                  value={newMemEmail}
+                  onChange={(e) => setNewMemEmail(e.target.value)}
+                  placeholder="Email Address *"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={newMemPhone}
+                  onChange={(e) => setNewMemPhone(e.target.value)}
+                  placeholder="Phone Number (e.g. +256...) *"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <select
+                  value={newMemGender}
+                  onChange={(e) => setNewMemGender(e.target.value as MemberGender)}
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                >
+                  <option value="Brother">Brother</option>
+                  <option value="Sister">Sister</option>
+                </select>
+                <input
+                  type="text"
+                  value={newMemFaculty}
+                  onChange={(e) => setNewMemFaculty(e.target.value)}
+                  placeholder="Faculty"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <input
+                  type="text"
+                  required
+                  value={newMemProgram}
+                  onChange={(e) => setNewMemProgram(e.target.value)}
+                  placeholder="Program (e.g. BSc. Education) *"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <select
+                  value={newMemYear}
+                  onChange={(e) => setNewMemYear(e.target.value)}
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                >
+                  <option value="Year 1">Year 1</option>
+                  <option value="Year 2">Year 2</option>
+                  <option value="Year 3">Year 3</option>
+                  <option value="Year 4">Year 4</option>
+                  <option value="Postgraduate">Postgraduate</option>
+                  <option value="Alumni (Graduated)">Alumni (Graduated)</option>
+                </select>
+                <input
+                  type="text"
+                  value={newMemResidence}
+                  onChange={(e) => setNewMemResidence(e.target.value)}
+                  placeholder="Hostel / Place of Residence"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <input
+                  type="text"
+                  value={newMemCommittee}
+                  onChange={(e) => setNewMemCommittee(e.target.value)}
+                  placeholder="Committee (e.g. General Member)"
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                />
+                <select
+                  value={newMemStatus}
+                  onChange={(e) => setNewMemStatus(e.target.value as MemberStatus)}
+                  className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+                >
+                  <option value="Active">Status: Active</option>
+                  <option value="Pending">Status: Pending</option>
+                  <option value="Alumni">Status: Alumni</option>
+                </select>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-xs font-semibold cursor-pointer hover:border-[#14532D] whitespace-nowrap">
+                    <Camera className="w-3.5 h-3.5" />
+                    {newMemPhoto ? 'Change Photo' : 'Photo (Opt.)'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await readAndResizeImageFile(file, 480, 0.8);
+                          setNewMemPhoto(dataUrl);
+                        } catch {
+                          setNewMemError('Could not load selected photo.');
+                        }
+                      }}
+                    />
+                  </label>
+                  {newMemPhoto && (
+                    <img
+                      src={newMemPhoto}
+                      alt="Member preview"
+                      className="w-9 h-9 rounded-full object-cover border border-stone-300 dark:border-zinc-600 shrink-0"
+                    />
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowAdminRegForm(false)}
+                  className="px-4 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  Save Member
+                </button>
+              </div>
+            </form>
           )}
 
           {latestIssuedDelegate && adminSession.isPrimaryAdmin && (
