@@ -682,6 +682,281 @@ function saveEnvelope(envelope: PersistedEnvelope): void {
 
 let stateEnvelope: PersistedEnvelope = loadEnvelope();
 
+const DAILY_TAFSIR_VERSE_KEYS: ReadonlyArray<string> = [
+  '94:5', '2:286', '13:28', '65:2', '3:139', '20:114', '2:153', '39:53',
+  '2:152', '16:97', '3:159', '14:7', '29:69', '49:10', '49:13', '17:23',
+  '24:35', '31:17', '33:56', '67:2', '93:3', '103:2', '55:60', '4:36',
+  '8:46', '16:90', '2:45', '3:103', '18:10', '25:63', '28:77', '40:60',
+  '41:34', '57:20', '59:18', '64:11', '65:3', '9:51', '11:114', '2:255',
+  '112:1', '3:173', '6:59', '7:156', '10:57', '12:87', '21:87', '42:30',
+];
+
+function getKampalaDateKey(date: Date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Africa/Kampala',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to UTC
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+function getKampalaDaySequence(dateKey: string): number {
+  const [y, m, d] = dateKey.split('-').map((n) => Number.parseInt(n, 10));
+  if (!y || !m || !d) return 0;
+  const epochMs = Date.UTC(2026, 0, 1);
+  const currentMs = Date.UTC(y, m - 1, d);
+  return Math.abs(Math.floor((currentMs - epochMs) / 86_400_000));
+}
+
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&lsquo;|&rsquo;/gi, "'")
+    .replace(/&ldquo;|&rdquo;/gi, '"')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&ndash;/gi, '–')
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    });
+}
+
+function stripHtmlToPlainText(raw: string): string {
+  const withoutSup = raw.replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '');
+  const withoutTags = withoutSup.replace(/<[^>]+>/g, ' ');
+  return decodeHtmlEntities(withoutTags).replace(/\s+/g, ' ').trim();
+}
+
+function isArabicOnlyLine(text: string): boolean {
+  const letters = text.match(/[A-Za-z]/g) ?? [];
+  return letters.length === 0;
+}
+
+function extractTafsirIbnKathirExcerpt(rawHtml: string, maxChars = 760): string {
+  const cleanedHtml = rawHtml
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<h[1-6][^>]*>[\s\S]*?<\/h[1-6]>/gi, ' ')
+    .replace(/<div[^>]*class="[^"]*arabic[^"]*"[^>]*>[\s\S]*?<\/div>/gi, ' ');
+
+  const chunks = cleanedHtml
+    .split(/<\/(?:p|li|div|blockquote)>|<br\s*\/?>/gi)
+    .map((chunk) => stripHtmlToPlainText(chunk))
+    .filter((line) => line.length > 0);
+
+  const meaningful: string[] = [];
+  for (const line of chunks) {
+    const lower = line.toLowerCase();
+    if (
+      lower.startsWith('which was revealed in makkah') ||
+      lower.startsWith('which was revealed in al-madinah') ||
+      lower.startsWith('which was revealed in medina') ||
+      lower === 'in the name of allah, the most gracious, the most merciful.' ||
+      lower === 'allah says,' ||
+      lower === 'allah then said,' ||
+      lower === 'allah says;' ||
+      isArabicOnlyLine(line)
+    ) {
+      continue;
+    }
+    meaningful.push(line);
+  }
+
+  let combined = '';
+  for (const para of meaningful) {
+    const candidate = combined ? `${combined} ${para}` : para;
+    if (candidate.length <= maxChars) {
+      combined = candidate;
+    } else {
+      const remaining = maxChars - (combined ? combined.length + 1 : 0);
+      if (remaining >= 140) {
+        const slice = para.slice(0, remaining);
+        const lastPeriod = Math.max(
+          slice.lastIndexOf('. '),
+          slice.lastIndexOf('! '),
+          slice.lastIndexOf('? '),
+          slice.lastIndexOf('." ')
+        );
+        const piece =
+          lastPeriod >= 80
+            ? slice.slice(0, lastPeriod + 1).trim()
+            : `${slice.replace(/\s+\S*$/, '').trim()}...`;
+        combined = combined ? `${combined} ${piece}` : piece;
+      } else if (!combined) {
+        const slice = para.slice(0, maxChars);
+        const lastPeriod = Math.max(
+          slice.lastIndexOf('. '),
+          slice.lastIndexOf('! '),
+          slice.lastIndexOf('? ')
+        );
+        combined =
+          lastPeriod > maxChars * 0.45
+            ? slice.slice(0, lastPeriod + 1).trim()
+            : `${slice.replace(/\s+\S*$/, '').trim()}...`;
+      }
+      break;
+    }
+  }
+
+  return (
+    combined.trim() ||
+    'Excerpt from Tafsir Ibn Kathir (Abridged). Reflect upon this verse and seek beneficial knowledge in your daily prayers.'
+  );
+}
+
+let dailyTafsirInFlight: Promise<Record<string, unknown> | null> | null = null;
+let dailyTafsirLastAttemptAt = 0;
+
+async function fetchTodayIbnKathirReminder(dateKey: string): Promise<Record<string, unknown> | null> {
+  const seq = getKampalaDaySequence(dateKey);
+  const verseKey = DAILY_TAFSIR_VERSE_KEYS[seq % DAILY_TAFSIR_VERSE_KEYS.length];
+  const surahNumber = verseKey.split(':')[0];
+
+  const [verseRes, chapterRes, tafsirRes] = await Promise.all([
+    fetch(
+      `https://api.quran.com/api/v4/verses/by_key/${encodeURIComponent(verseKey)}?language=en&translations=20&fields=text_uthmani`,
+      {signal: AbortSignal.timeout(10000)}
+    ),
+    fetch(
+      `https://api.quran.com/api/v4/chapters/${encodeURIComponent(surahNumber)}?language=en`,
+      {signal: AbortSignal.timeout(10000)}
+    ),
+    fetch(
+      `https://api.quran.com/api/v4/tafsirs/169/by_ayah/${encodeURIComponent(verseKey)}`,
+      {signal: AbortSignal.timeout(10000)}
+    ),
+  ]);
+
+  if (!verseRes.ok || !chapterRes.ok || !tafsirRes.ok) {
+    throw new Error(
+      `Quran API returned statuses ${verseRes.status}/${chapterRes.status}/${tafsirRes.status}`
+    );
+  }
+
+  const verseJson = (await verseRes.json()) as {
+    verse?: {
+      verse_key?: string;
+      text_uthmani?: string;
+      translations?: Array<{text?: string}>;
+    };
+  };
+  const chapterJson = (await chapterRes.json()) as {
+    chapter?: {name_simple?: string; translated_name?: {name?: string}};
+  };
+  const tafsirJson = (await tafsirRes.json()) as {
+    tafsir?: {text?: string; resource_name?: string};
+  };
+
+  const arabicText = (verseJson.verse?.text_uthmani || '').trim();
+  const translationRaw = verseJson.verse?.translations?.[0]?.text || '';
+  const translation = stripHtmlToPlainText(translationRaw);
+  const surahName = (chapterJson.chapter?.name_simple || `Surah ${surahNumber}`).trim();
+  const surahMeaning = (chapterJson.chapter?.translated_name?.name || '').trim();
+  const tafsirText = tafsirJson.tafsir?.text || '';
+  const reflection = extractTafsirIbnKathirExcerpt(tafsirText);
+
+  if (!arabicText || !translation) {
+    throw new Error('Incomplete verse response from Quran API.');
+  }
+
+  return {
+    id: `ibn-kathir-${dateKey}`,
+    title: surahMeaning
+      ? `Surah ${surahName} (${verseKey}) · ${surahMeaning}`
+      : `Surah ${surahName} (${verseKey})`,
+    arabicText,
+    translation,
+    source: `Surah ${surahName} (${verseKey}) — Tafsir Ibn Kathir (Abridged)`,
+    reflection,
+    category: 'Quran',
+    date: dateKey,
+    author: 'Tafsir Ibn Kathir (Daily Auto-Post)',
+  };
+}
+
+async function ensureTodayIbnKathirReminder(options?: {
+  force?: boolean;
+}): Promise<Record<string, unknown> | null> {
+  const dateKey = getKampalaDateKey();
+  const targetId = `ibn-kathir-${dateKey}`;
+  const existingList = Array.isArray(stateEnvelope.publicState.reminders)
+    ? stateEnvelope.publicState.reminders
+    : [];
+  const existing = existingList.find(
+    (item) => item && typeof item === 'object' && (item as Record<string, unknown>).id === targetId
+  ) as Record<string, unknown> | undefined;
+
+  if (existing && !options?.force) {
+    return existing;
+  }
+
+  if (dailyTafsirInFlight) {
+    return dailyTafsirInFlight;
+  }
+
+  const now = Date.now();
+  if (!options?.force && now - dailyTafsirLastAttemptAt < 60_000) {
+    return existing ?? null;
+  }
+  dailyTafsirLastAttemptAt = now;
+
+  dailyTafsirInFlight = (async () => {
+    try {
+      const reminder = await fetchTodayIbnKathirReminder(dateKey);
+      if (!reminder) return null;
+
+      const currentList = Array.isArray(stateEnvelope.publicState.reminders)
+        ? stateEnvelope.publicState.reminders
+        : [];
+      const filtered = currentList.filter(
+        (item) =>
+          !item ||
+          typeof item !== 'object' ||
+          (item as Record<string, unknown>).id !== targetId
+      );
+      const nextReminders = [reminder, ...filtered].slice(0, 500);
+      stateEnvelope = {
+        ...stateEnvelope,
+        publicState: {
+          ...stateEnvelope.publicState,
+          reminders: nextReminders,
+          updatedAt: Date.now(),
+        },
+      };
+      saveEnvelope(stateEnvelope);
+      console.log(`Daily Tafsir Ibn Kathir posted for ${dateKey}: ${String(reminder.source)}`);
+      return reminder;
+    } catch (err) {
+      console.warn(
+        'Daily Tafsir Ibn Kathir fetch skipped:',
+        err instanceof Error ? err.message : String(err)
+      );
+      return existing ?? null;
+    } finally {
+      dailyTafsirInFlight = null;
+    }
+  })();
+
+  return dailyTafsirInFlight;
+}
+
 function isAuthorizedAdmin(
   auth: {email?: unknown; passcode?: unknown} | undefined,
   config: ServerAdminConfig
@@ -1167,6 +1442,15 @@ async function startServer() {
   });
 
   app.get('/api/public-state', (_req, res) => {
+    const todayTafsirId = `ibn-kathir-${getKampalaDateKey()}`;
+    const hasTodayTafsir =
+      Array.isArray(stateEnvelope.publicState.reminders) &&
+      stateEnvelope.publicState.reminders.some(
+        (r) => r && typeof r === 'object' && (r as Record<string, unknown>).id === todayTafsirId
+      );
+    if (!hasTodayTafsir) {
+      void ensureTodayIbnKathirReminder();
+    }
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     const safePublicGroups = Array.isArray(stateEnvelope.publicState.whatsappGroups)
       ? stateEnvelope.publicState.whatsappGroups.filter((g) => {
@@ -1178,6 +1462,30 @@ async function startServer() {
     res.json({
       ...stateEnvelope.publicState,
       whatsappGroups: safePublicGroups,
+    });
+  });
+
+  app.post('/api/admin/daily-tafsir/refresh', async (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+    };
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Unauthorized admin credentials.'});
+      return;
+    }
+    const reminder = await ensureTodayIbnKathirReminder({force: true});
+    if (!reminder) {
+      res.status(502).json({
+        ok: false,
+        error: 'Could not reach Tafsir Ibn Kathir service right now. Please try again shortly.',
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      dateKey: getKampalaDateKey(),
+      reminder,
+      updatedAt: stateEnvelope.publicState.updatedAt,
     });
   });
 
@@ -1231,9 +1539,23 @@ async function startServer() {
       announcements: Array.isArray(incoming.announcements)
         ? incoming.announcements.slice(0, 500)
         : prev.announcements,
-      reminders: Array.isArray(incoming.reminders)
-        ? incoming.reminders.slice(0, 500)
-        : prev.reminders,
+      reminders: (() => {
+        if (!Array.isArray(incoming.reminders)) return prev.reminders;
+        const incomingList = incoming.reminders.slice(0, 500);
+        const todayId = `ibn-kathir-${getKampalaDateKey()}`;
+        const prevToday = Array.isArray(prev.reminders)
+          ? prev.reminders.find(
+              (r) => r && typeof r === 'object' && (r as Record<string, unknown>).id === todayId
+            )
+          : undefined;
+        const hasTodayInIncoming = incomingList.some(
+          (r) => r && typeof r === 'object' && (r as Record<string, unknown>).id === todayId
+        );
+        if (prevToday && !hasTodayInIncoming) {
+          return [prevToday, ...incomingList].slice(0, 500);
+        }
+        return incomingList;
+      })(),
       liveFeed: normalizedContactFeed.liveFeed,
       whatsappGroups: normalizedContactFeed.whatsappGroups,
       donations: Array.isArray(incoming.donations)
@@ -2161,6 +2483,10 @@ self.addEventListener('activate', (event) => {
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`BUMSA Nagongera server listening on port ${PORT}`);
+    void ensureTodayIbnKathirReminder();
+    setInterval(() => {
+      void ensureTodayIbnKathirReminder();
+    }, 30 * 60 * 1000).unref();
   });
 }
 

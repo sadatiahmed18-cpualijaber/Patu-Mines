@@ -410,6 +410,7 @@ export default function App() {
           onPushLocalToCloud={store.pushLocalRecordsToCloud}
           dailyAccessLogs={store.dailyAccessLogs}
           onDeleteAccessLog={store.deleteAccessLog}
+          onForceSync={store.forceSyncNow}
           onNavigateHome={() => setActiveSection('overview')}
           onNavigateAccount={() => setActiveSection('account')}
         />

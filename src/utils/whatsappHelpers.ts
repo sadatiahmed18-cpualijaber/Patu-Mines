@@ -71,6 +71,43 @@ export function validateWhatsappInviteUrl(rawUrl: string): WhatsappUrlValidation
   };
 }
 
+export const BUMSA_PLATFORM_SHARE_URL =
+  'https://ais-pre-347zrj2aujgj6shogdolel-782885069280.europe-west1.run.app';
+
+export function formatAnnouncementForWhatsapp(input: {
+  title: string;
+  body: string;
+  category: string;
+  publishedAt?: string;
+}): string {
+  const category = input.category.trim() || 'Official';
+  const title = input.title.trim();
+  const body = input.body.trim();
+  const dateLabel =
+    input.publishedAt?.trim() ||
+    new Date().toLocaleDateString('en-UG', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+
+  return [
+    '*BUMSA Nagongera Campus*',
+    `_${category} Announcement_`,
+    '',
+    `*${title}*`,
+    '',
+    body,
+    '',
+    `Date: ${dateLabel}`,
+    `Read on the BUMSA App: ${BUMSA_PLATFORM_SHARE_URL}`,
+  ].join('\n');
+}
+
+export function buildWhatsappShareHref(message: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
 export function formatLinkUpdatedDate(iso?: string): string | null {
   if (!iso) return null;
   const date = new Date(iso);

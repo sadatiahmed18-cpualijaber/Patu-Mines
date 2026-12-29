@@ -1,6 +1,5 @@
 import React, {useEffect, useState} from 'react';
 import {
-  Bookmark,
   Calendar,
   Check,
   Clock,
@@ -37,6 +36,7 @@ import {
   resolveLiveFeedLeaders,
 } from '../utils/leadershipHelpers';
 import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
+import {QuranReminderPoster} from './QuranReminderPoster';
 
 interface AnnouncementsAndRemindersProps {
   announcements: Announcement[];
@@ -84,20 +84,28 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
     .filter((a) => (filter === 'All' ? true : a.category === filter))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
-  // Daily rotating Qur'an-only reminders (today first) + any admin-added Qur'an verses
+  // Daily auto-posted Tafsir Ibn Kathir verses (newest first) + admin-added verses + built-in fallback rotation
   const dailyQuranFeed: DailyReminder[] = (() => {
     const autoRecent = getRecentQuranReminders(4, now);
     const adminQuranOnly = reminders.filter((r) => r.category === 'Quran');
+    const ibnKathirAuto = adminQuranOnly
+      .filter((r) => r.id.startsWith('ibn-kathir-'))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const manualQuranOnly = adminQuranOnly.filter((r) => !r.id.startsWith('ibn-kathir-'));
     const seen = new Set<string>();
     const combined: DailyReminder[] = [];
-    for (const item of [autoRecent[0], ...adminQuranOnly, ...autoRecent.slice(1)]) {
+    for (const item of [
+      ...ibnKathirAuto,
+      ...manualQuranOnly,
+      ...autoRecent,
+    ]) {
       if (!item) continue;
-      const key = item.source.trim().toLowerCase();
+      const key = `${item.id}|${item.source.trim().toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
       combined.push(item);
     }
-    return combined;
+    return combined.slice(0, 6);
   })();
 
   const siyarStories = getRecentSiyarStories(3, now);
@@ -480,75 +488,23 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                 Daily Qur&apos;an Reminders
               </h2>
               <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
-                Updates automatically every day with a selected Qur&apos;an verse.
+                Posted automatically every day with a Qur&apos;an verse, translation, and
+                commentary from Tafsir Ibn Kathir.
               </p>
             </div>
-            <div className="space-y-4">
-              {dailyQuranFeed.map((rem, idx) => {
-                const isSaved = currentUser?.savedReminders.includes(rem.id) ?? false;
-                const isCopied = copiedId === rem.id;
-                return (
-                  <article
-                    key={`${rem.id}-${rem.date}`}
-                    className={`bg-white dark:bg-[#121916] border rounded-2xl p-6 space-y-3.5 ${
-                      idx === 0
-                        ? 'border-[#14532D]/40 dark:border-emerald-700/60'
-                        : 'border-stone-200 dark:border-zinc-800'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-xs text-stone-500 dark:text-zinc-400">
-                      <span className="font-medium">
-                        {idx === 0 ? "Today's Verse · " : ''}Qur&apos;an · {rem.date}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleCopyReminder(rem)}
-                          className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 hover:bg-stone-50 dark:hover:bg-zinc-800 text-stone-600 dark:text-zinc-300"
-                          title="Copy verse"
-                          aria-label="Copy verse"
-                        >
-                          {isCopied ? (
-                            <Check className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="w-3.5 h-3.5" />
-                          )}
-                        </button>
-                        {currentUser && (
-                          <button
-                            type="button"
-                            onClick={() => onToggleSaveReminder(rem.id)}
-                            className={`p-1.5 rounded-md border transition-colors ${
-                              isSaved
-                                ? 'border-[#14532D] bg-emerald-50 text-[#14532D] dark:bg-emerald-950/60 dark:text-emerald-300'
-                                : 'border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:bg-stone-50 dark:hover:bg-zinc-800'
-                            }`}
-                            title={isSaved ? 'Remove bookmark' : 'Bookmark verse'}
-                            aria-label={isSaved ? 'Remove bookmark' : 'Bookmark verse'}
-                          >
-                            <Bookmark className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                    <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                      {rem.title}
-                    </h3>
-                    <p className="font-arabic text-xl leading-loose text-[#14532D] dark:text-emerald-300">
-                      {rem.arabicText}
-                    </p>
-                    <p className="text-sm italic text-stone-800 dark:text-zinc-200 leading-relaxed">
-                      &ldquo;{rem.translation}&rdquo;
-                    </p>
-                    <p className="text-xs font-medium text-stone-500 dark:text-zinc-400">
-                      {rem.source}
-                    </p>
-                    <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed pt-2 border-t border-stone-200 dark:border-zinc-800">
-                      {rem.reflection}
-                    </p>
-                  </article>
-                );
-              })}
+            <div className="space-y-5">
+              {dailyQuranFeed.map((rem, idx) => (
+                <QuranReminderPoster
+                  key={`${rem.id}-${rem.date}`}
+                  reminder={rem}
+                  isToday={idx === 0}
+                  isSaved={currentUser?.savedReminders.includes(rem.id) ?? false}
+                  isCopied={copiedId === rem.id}
+                  showBookmark={Boolean(currentUser)}
+                  onCopy={handleCopyReminder}
+                  onToggleSave={onToggleSaveReminder}
+                />
+              ))}
             </div>
           </div>
 

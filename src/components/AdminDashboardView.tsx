@@ -66,6 +66,8 @@ import {
 import {readAndResizeImageFile} from '../utils/imageResize';
 import {getFeedPhotos} from '../utils/mediaHelpers';
 import {
+  buildWhatsappShareHref,
+  formatAnnouncementForWhatsapp,
   formatLinkUpdatedDate,
   getSafeWhatsappInviteUrl,
   validateWhatsappInviteUrl,
@@ -206,6 +208,7 @@ interface AdminDashboardViewProps {
   onPushLocalToCloud?: () => Promise<{ok: boolean; message: string}>;
   dailyAccessLogs?: DailyAccessLog[];
   onDeleteAccessLog?: (logId: string) => void;
+  onForceSync?: () => Promise<{ok: boolean; updated?: boolean; message?: string}>;
   onNavigateHome?: () => void;
   onNavigateAccount?: () => void;
 }
@@ -278,6 +281,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onPushLocalToCloud,
   dailyAccessLogs = [],
   onDeleteAccessLog,
+  onForceSync,
   onNavigateHome,
   onNavigateAccount,
 }) => {
@@ -560,6 +564,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [annBody, setAnnBody] = useState('');
   const [annPinned, setAnnPinned] = useState(false);
   const [annLeaderIds, setAnnLeaderIds] = useState<string[]>([]);
+  const [lastPostedWhatsappDraft, setLastPostedWhatsappDraft] = useState<{
+    title: string;
+    message: string;
+    copied: boolean;
+  } | null>(null);
+  const [copiedAnnouncementId, setCopiedAnnouncementId] = useState<string | null>(null);
 
   // Create Reminder state
   const [remTitle, setRemTitle] = useState('');
@@ -568,6 +578,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [remTrans, setRemTrans] = useState('');
   const [remSource, setRemSource] = useState('');
   const [remReflection, setRemReflection] = useState('');
+  const [tafsirRefreshBusy, setTafsirRefreshBusy] = useState(false);
+  const [tafsirRefreshMsg, setTafsirRefreshMsg] = useState('');
 
   // Private Primary Admin Credentials Editor (only viewable by Primary Admin after unlock)
   const [showAdminCreds, setShowAdminCreds] = useState(false);
@@ -3588,13 +3600,123 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       )}
 
       {/* TAB 6: Announcements & Reminders */}
-      {activeTab === 'communications' && (
+      {activeTab === 'communications' && (() => {
+        const nagongeraWaGroup =
+          db.whatsappGroups.find((g) => g.id === 'wa-nagongera') ??
+          db.whatsappGroups.find((g) => g.name.toLowerCase().includes('nagongera'));
+        const safeNagongeraGroupUrl = getSafeWhatsappInviteUrl(nagongeraWaGroup?.inviteUrl);
+
+        const copyWhatsappText = async (text: string): Promise<boolean> => {
+          try {
+            if (navigator.clipboard?.writeText) {
+              await navigator.clipboard.writeText(text);
+              return true;
+            }
+          } catch {
+            // Clipboard permission may be restricted inside some iframes/browsers
+          }
+          return false;
+        };
+
+        return (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <div className="space-y-6">
+            {lastPostedWhatsappDraft && (
+              <div className="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-300 dark:border-emerald-800 rounded-2xl p-5 space-y-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#14532D] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      <MessageCircle className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-bold text-stone-950 dark:text-white">
+                        Ready to Post in BUMSA Nagongera Group
+                      </h3>
+                      <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
+                        {lastPostedWhatsappDraft.copied
+                          ? 'Formatted and copied to your clipboard. Tap below to send it in WhatsApp.'
+                          : 'Your announcement is live on the app. Tap below to send the formatted message in WhatsApp.'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLastPostedWhatsappDraft(null)}
+                    className="p-1 rounded-md text-stone-500 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 shrink-0"
+                    aria-label="Dismiss WhatsApp share card"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <pre className="whitespace-pre-wrap break-words text-[11px] leading-relaxed font-sans bg-white dark:bg-[#121916] border border-emerald-200 dark:border-emerald-900/70 rounded-xl p-3 text-stone-800 dark:text-zinc-200 max-h-40 overflow-y-auto">
+                  {lastPostedWhatsappDraft.message}
+                </pre>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={buildWhatsappShareHref(lastPostedWhatsappDraft.message)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Send via WhatsApp
+                  </a>
+                  {safeNagongeraGroupUrl ? (
+                    <a
+                      href={safeNagongeraGroupUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#14532D] text-[#14532D] dark:border-emerald-500 dark:text-emerald-300 bg-white dark:bg-zinc-900 hover:bg-emerald-100/70 dark:hover:bg-emerald-900/30 text-xs font-semibold transition-colors"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open BUMSA Nagongera Group
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('livefeed')}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-stone-700 dark:text-zinc-200 bg-white dark:bg-zinc-900 hover:border-[#14532D] text-xs font-semibold transition-colors"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Set Group Link
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const copied = await copyWhatsappText(lastPostedWhatsappDraft.message);
+                      if (copied) {
+                        setLastPostedWhatsappDraft((prev) =>
+                          prev ? {...prev, copied: true} : prev
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-stone-700 dark:text-zinc-200 hover:bg-stone-50 dark:hover:bg-zinc-800 text-xs font-semibold transition-colors"
+                  >
+                    {lastPostedWhatsappDraft.copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Message
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!annTitle.trim() || !annBody.trim()) return;
+                const trimmedTitle = annTitle.trim();
+                const trimmedBody = annBody.trim();
+                if (!trimmedTitle || !trimmedBody) return;
                 const currentLeaders = getCurrentTermLeaders(
                   db.leaders,
                   db.currentLeadershipTerm
@@ -3603,16 +3725,36 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   annLeaderIds.includes(l.id)
                 );
                 const leadAuthor = selectedLeaders[0];
+                const categorySnapshot = annCat;
                 onAddAnnouncement({
-                  title: annTitle.trim(),
-                  body: annBody.trim(),
-                  category: annCat,
+                  title: trimmedTitle,
+                  body: trimmedBody,
+                  category: categorySnapshot,
                   authorName: leadAuthor ? leadAuthor.fullName : 'BUMSA Nagongera',
                   authorRole: leadAuthor ? leadAuthor.title : 'BUMSA Nagongera Office',
                   leadershipTerm: db.currentLeadershipTerm,
                   concernedLeaderIds:
                     annLeaderIds.length > 0 ? annLeaderIds : undefined,
                   pinned: annPinned,
+                });
+                const whatsappMessage = formatAnnouncementForWhatsapp({
+                  title: trimmedTitle,
+                  body: trimmedBody,
+                  category: categorySnapshot,
+                });
+                setLastPostedWhatsappDraft({
+                  title: trimmedTitle,
+                  message: whatsappMessage,
+                  copied: false,
+                });
+                void copyWhatsappText(whatsappMessage).then((copied) => {
+                  if (copied) {
+                    setLastPostedWhatsappDraft((prev) =>
+                      prev && prev.message === whatsappMessage
+                        ? {...prev, copied: true}
+                        : prev
+                    );
+                  }
                 });
                 setAnnTitle('');
                 setAnnBody('');
@@ -3713,10 +3855,37 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               >
                 Post Announcement
               </button>
+              <p className="text-[11px] text-stone-500 dark:text-zinc-400 leading-relaxed">
+                Publishing saves it on the app immediately and prepares the formatted message for
+                one-tap posting in the <span className="font-semibold">BUMSA Nagongera Group</span>.
+                WhatsApp requires you to tap Send inside the group.
+              </p>
             </form>
 
             <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3">
-              <h3 className="font-display text-base font-semibold">Manage Announcements</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-display text-base font-semibold">Manage Announcements</h3>
+                {safeNagongeraGroupUrl ? (
+                  <a
+                    href={safeNagongeraGroupUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#14532D] dark:text-emerald-400 hover:underline shrink-0"
+                  >
+                    <ExternalLink className="w-3 h-3" />
+                    Nagongera Group
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('livefeed')}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-stone-500 dark:text-zinc-400 hover:text-[#14532D] dark:hover:text-emerald-400 shrink-0"
+                  >
+                    <Link2 className="w-3 h-3" />
+                    Set Group Link
+                  </button>
+                )}
+              </div>
               <div className="divide-y divide-stone-200 dark:divide-zinc-800">
                 {db.announcements.map((a) => {
                   const concerned = resolveAnnouncementLeaders(
@@ -3724,6 +3893,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     db.leaders,
                     db.currentLeadershipTerm
                   );
+                  const waMessage = formatAnnouncementForWhatsapp({
+                    title: a.title,
+                    body: a.body,
+                    category: a.category,
+                    publishedAt: a.publishedAt,
+                  });
+                  const isCopied = copiedAnnouncementId === a.id;
                   return (
                   <div key={a.id} className="py-3 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -3738,6 +3914,37 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await copyWhatsappText(waMessage);
+                          if (ok) {
+                            setCopiedAnnouncementId(a.id);
+                            setTimeout(() => {
+                              setCopiedAnnouncementId((cur) => (cur === a.id ? null : cur));
+                            }, 2000);
+                          }
+                        }}
+                        className="p-1.5 rounded-md border border-stone-200 dark:border-zinc-700 text-stone-600 dark:text-zinc-300 hover:border-[#14532D] hover:text-[#14532D] dark:hover:text-emerald-400"
+                        title="Copy message for WhatsApp"
+                        aria-label="Copy message for WhatsApp"
+                      >
+                        {isCopied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                      <a
+                        href={buildWhatsappShareHref(waMessage)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="p-1.5 rounded-md border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-[#14532D] dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                        title="Share to WhatsApp"
+                        aria-label="Share to WhatsApp"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" />
+                      </a>
                       <button
                         type="button"
                         onClick={() => onTogglePinAnnouncement(a.id)}
@@ -3766,6 +3973,79 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           </div>
 
           <div className="space-y-6">
+            {(() => {
+              const latestTafsir = db.reminders
+                .filter((r) => r.id.startsWith('ibn-kathir-'))
+                .sort((a, b) => b.date.localeCompare(a.date))[0];
+              return (
+                <div className="bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 rounded-2xl p-5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-stone-950 dark:text-white">
+                        Daily Auto-Post · Tafsir Ibn Kathir
+                      </h3>
+                      <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
+                        A Qur&apos;an verse, translation, and commentary from Tafsir Ibn Kathir
+                        posts automatically every day (Kampala time).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={tafsirRefreshBusy || !adminAuth}
+                      onClick={async () => {
+                        if (!adminAuth) return;
+                        setTafsirRefreshBusy(true);
+                        setTafsirRefreshMsg('');
+                        try {
+                          const res = await fetch('/api/admin/daily-tafsir/refresh', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify({auth: adminAuth}),
+                          });
+                          const data = (await res.json()) as {
+                            ok?: boolean;
+                            error?: string;
+                            reminder?: {title?: string};
+                          };
+                          if (!res.ok || !data.ok) {
+                            setTafsirRefreshMsg(
+                              data.error || 'Could not refresh today’s verse right now.'
+                            );
+                          } else {
+                            if (onForceSync) {
+                              await onForceSync();
+                            }
+                            setTafsirRefreshMsg(
+                              `Updated: ${data.reminder?.title || 'Today’s Tafsir Ibn Kathir verse'}`
+                            );
+                          }
+                        } catch {
+                          setTafsirRefreshMsg('Network error while contacting Tafsir service.');
+                        } finally {
+                          setTafsirRefreshBusy(false);
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14532D] hover:bg-[#0F4022] disabled:opacity-60 text-white text-xs font-semibold shrink-0"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${tafsirRefreshBusy ? 'animate-spin' : ''}`}
+                      />
+                      {tafsirRefreshBusy ? 'Fetching...' : 'Refresh Today'}
+                    </button>
+                  </div>
+                  {latestTafsir && (
+                    <p className="text-[11px] font-medium text-[#14532D] dark:text-emerald-300">
+                      Latest auto-post ({latestTafsir.date}): {latestTafsir.title}
+                    </p>
+                  )}
+                  {tafsirRefreshMsg && (
+                    <p className="text-[11px] text-stone-700 dark:text-zinc-200">
+                      {tafsirRefreshMsg}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -3868,7 +4148,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 7: Leadership Hierarchy Posts, Leader Credentials & Admin Delegation */}
       {activeTab === 'leadership' && (() => {
