@@ -620,6 +620,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [newMemStatus, setNewMemStatus] = useState<MemberStatus>('Active');
   const [newMemPhoto, setNewMemPhoto] = useState('');
   const [newMemError, setNewMemError] = useState('');
+  const [dismissedPendingIds, setDismissedPendingIds] = useState<string[]>([]);
 
   // Private Primary Admin Credentials Editor (only viewable by Primary Admin after unlock)
   const [showAdminCreds, setShowAdminCreds] = useState(false);
@@ -1056,8 +1057,167 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     reader.readAsText(file);
   };
 
+  const newPendingApprovals = pendingMembers.filter(
+    (m) => !dismissedPendingIds.includes(m.id)
+  );
+
+  const approveMemberAndMarkNotif = (member: Member) => {
+    onUpdateMemberStatus(member.id, 'Active');
+    const regUpper = member.regNumber.trim().toUpperCase();
+    const emailLower = member.email.trim().toLowerCase();
+    for (const n of db.adminNotifications) {
+      if (
+        !n.read &&
+        (n.regNumber.trim().toUpperCase() === regUpper ||
+          (emailLower && n.email.trim().toLowerCase() === emailLower))
+      ) {
+        onMarkNotifRead(n.id);
+      }
+    }
+    setDismissedPendingIds((prev) => prev.filter((id) => id !== member.id));
+    setMemberActionFeedback(`Approved ${member.fullName} (${member.regNumber}).`);
+  };
+
   return (
     <div className="space-y-8">
+      {/* Automatic Pop-Up for New Pending Member Approvals (Grand Admin Only) */}
+      {newPendingApprovals.length > 0 && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="New member registrations needing approval"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#121916] border-2 border-[#14532D]/40 dark:border-emerald-700/70 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="px-5 py-4 bg-emerald-50 dark:bg-emerald-950/50 border-b border-emerald-200 dark:border-emerald-800 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#14532D] text-white flex items-center justify-center shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="font-display text-lg font-semibold text-stone-950 dark:text-white leading-tight">
+                    New Member Approval Needed
+                  </h2>
+                  <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
+                    {newPendingApprovals.length}{' '}
+                    {newPendingApprovals.length === 1
+                      ? 'student registration is waiting for your approval.'
+                      : 'student registrations are waiting for your approval.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setDismissedPendingIds((prev) => [
+                    ...new Set([...prev, ...newPendingApprovals.map((m) => m.id)]),
+                  ])
+                }
+                className="p-1.5 rounded-lg text-stone-500 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 shrink-0"
+                aria-label="Dismiss approval pop-up"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 sm:p-5 overflow-y-auto divide-y divide-stone-200 dark:divide-zinc-800">
+              {newPendingApprovals.map((m) => {
+                const initials = m.fullName
+                  .split(' ')
+                  .slice(0, 2)
+                  .map((p) => p[0])
+                  .join('')
+                  .toUpperCase();
+                const photo = resolveStudentPhoto(m.regNumber, m.email, m.photoDataUrl);
+                return (
+                  <div
+                    key={m.id}
+                    className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 min-w-0">
+                      {photo ? (
+                        <img
+                          src={photo}
+                          alt={m.fullName}
+                          className="w-11 h-11 rounded-xl object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-11 h-11 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-[#14532D] dark:text-emerald-300 font-bold text-xs flex items-center justify-center shrink-0">
+                          {initials || 'ST'}
+                        </div>
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-sm font-semibold text-stone-950 dark:text-white truncate">
+                          {m.fullName}
+                        </p>
+                        <p className="text-xs font-mono-tabular text-[#14532D] dark:text-emerald-400">
+                          {m.regNumber} · {m.gender}
+                        </p>
+                        <p className="text-xs text-stone-600 dark:text-zinc-300">
+                          {m.program} · {m.yearOfStudy}
+                        </p>
+                        <p className="text-[11px] text-stone-500 dark:text-zinc-400 truncate">
+                          {m.email} · {m.phone} · {m.joinedAt}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => approveMemberAndMarkNotif(m)}
+                      className="px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Approve
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#FAF8F4] dark:bg-zinc-900/60 border-t border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setDismissedPendingIds((prev) => [
+                    ...new Set([...prev, ...newPendingApprovals.map((m) => m.id)]),
+                  ]);
+                  setActiveTab('members');
+                }}
+                className="text-xs font-semibold text-[#14532D] dark:text-emerald-400 hover:underline"
+              >
+                Open Members DB
+              </button>
+              <div className="flex items-center gap-2">
+                {newPendingApprovals.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      for (const m of newPendingApprovals) {
+                        approveMemberAndMarkNotif(m);
+                      }
+                    }}
+                    className="px-3.5 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold"
+                  >
+                    Approve All ({newPendingApprovals.length})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDismissedPendingIds((prev) => [
+                      ...new Set([...prev, ...newPendingApprovals.map((m) => m.id)]),
+                    ])
+                  }
+                  className="px-3.5 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 text-xs font-semibold text-stone-700 dark:text-zinc-200 hover:bg-stone-100 dark:hover:bg-zinc-800"
+                >
+                  Later
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Header & Session Lock */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
