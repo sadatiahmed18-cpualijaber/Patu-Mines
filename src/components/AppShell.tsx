@@ -12,6 +12,7 @@ import {
   Menu,
   Moon,
   ShieldCheck,
+  ShoppingBag,
   Sun,
   UserCheck,
   Users,
@@ -51,6 +52,7 @@ const SECTION_LABELS: Record<NavSection, string> = {
   donations: 'Donations & Sadaqah',
   account: 'Student Account',
   sisters: 'Sisters Affairs',
+  projects: 'Projects Office',
   admin: 'Executive Admin Console',
 };
 
@@ -82,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {id: 'members', label: 'Member Registration', icon: Users},
       {id: 'donations', label: 'Donations & Sadaqah', icon: HandCoins},
+      {id: 'projects', label: 'Projects Office', icon: ShoppingBag},
       {id: 'leadership', label: 'Leadership Hierarchy', icon: UserCheck},
     ],
   },

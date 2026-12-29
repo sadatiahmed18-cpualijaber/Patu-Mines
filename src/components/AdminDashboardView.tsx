@@ -58,6 +58,8 @@ import {
   LiveFeedCategory,
   LiveFeedItem,
   MemberStatus,
+  ProjectProduct,
+  ProjectProductCategory,
   ReminderCategory,
   StudentAccount,
   WhatsappGroup,
@@ -208,6 +210,9 @@ interface AdminDashboardViewProps {
   onPushLocalToCloud?: () => Promise<{ok: boolean; message: string}>;
   dailyAccessLogs?: DailyAccessLog[];
   onDeleteAccessLog?: (logId: string) => void;
+  onAddProjectProduct?: (payload: Omit<ProjectProduct, 'id' | 'postedAt'>) => void;
+  onToggleProjectProductStock?: (productId: string) => void;
+  onDeleteProjectProduct?: (productId: string) => void;
   onForceSync?: () => Promise<{ok: boolean; updated?: boolean; message?: string}>;
   onNavigateHome?: () => void;
   onNavigateAccount?: () => void;
@@ -222,6 +227,7 @@ type AdminTab =
   | 'donations'
   | 'livefeed'
   | 'communications'
+  | 'projects'
   | 'leadership'
   | 'branding';
 
@@ -281,6 +287,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onPushLocalToCloud,
   dailyAccessLogs = [],
   onDeleteAccessLog,
+  onAddProjectProduct,
+  onToggleProjectProductStock,
+  onDeleteProjectProduct,
   onForceSync,
   onNavigateHome,
   onNavigateAccount,
@@ -580,6 +589,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [remReflection, setRemReflection] = useState('');
   const [tafsirRefreshBusy, setTafsirRefreshBusy] = useState(false);
   const [tafsirRefreshMsg, setTafsirRefreshMsg] = useState('');
+
+  // Projects Office product form state
+  const [prodName, setProdName] = useState('');
+  const [prodCategory, setProdCategory] = useState<ProjectProductCategory>('T-Shirt');
+  const [prodPrice, setProdPrice] = useState('');
+  const [prodDesc, setProdDesc] = useState('');
+  const [prodPhoto, setProdPhoto] = useState<string>('');
+  const [prodInStock, setProdInStock] = useState(true);
+  const [prodStatusMsg, setProdStatusMsg] = useState('');
 
   // Private Primary Admin Credentials Editor (only viewable by Primary Admin after unlock)
   const [showAdminCreds, setShowAdminCreds] = useState(false);
@@ -1066,6 +1084,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             ['livefeed', `Live Feed & WhatsApp (${db.liveFeed.length})`],
             ['events', `Events (${db.events.length})`],
             ['communications', 'Notices & Reminders'],
+            ['projects', `Projects Office (${(db.projectProducts || []).length})`],
             ['leadership', 'Leadership'],
             ['branding', 'All Images, Logo & Constitution'],
           ] as [AdminTab, string][]
@@ -5690,6 +5709,205 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         </div>
         );
       })()}
+
+      {/* Projects Office Products Manager */}
+      {activeTab === 'projects' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!onAddProjectProduct) return;
+              const name = prodName.trim();
+              const price = Number(prodPrice);
+              if (!name || !Number.isFinite(price) || price < 0) return;
+              onAddProjectProduct({
+                name,
+                category: prodCategory,
+                priceUgx: Math.round(price),
+                description: prodDesc.trim(),
+                imageDataUrl: prodPhoto || undefined,
+                inStock: prodInStock,
+              });
+              setProdName('');
+              setProdPrice('');
+              setProdDesc('');
+              setProdPhoto('');
+              setProdInStock(true);
+              setProdStatusMsg(`Posted "${name}" to Projects Office.`);
+              window.setTimeout(() => setProdStatusMsg(''), 3000);
+            }}
+            className="lg:col-span-5 bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4"
+          >
+            <div>
+              <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
+                Post Projects Office Product
+              </h2>
+              <p className="text-xs text-stone-500 dark:text-zinc-400 mt-0.5">
+                List BUMSA T-shirts, stickers, caps, hoodies, or books for students to browse and
+                order via WhatsApp (+256752637862).
+              </p>
+            </div>
+
+            {prodStatusMsg && (
+              <p className="text-xs font-medium text-[#14532D] dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-lg px-3 py-2">
+                {prodStatusMsg}
+              </p>
+            )}
+
+            <input
+              type="text"
+              required
+              value={prodName}
+              onChange={(e) => setProdName(e.target.value)}
+              placeholder="Product name (e.g. BUMSA Official T-Shirt)"
+              className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <select
+                value={prodCategory}
+                onChange={(e) => setProdCategory(e.target.value as ProjectProductCategory)}
+                className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+              >
+                <option value="T-Shirt">T-Shirt</option>
+                <option value="Sticker">Sticker</option>
+                <option value="Hoodie">Hoodie</option>
+                <option value="Cap">Cap</option>
+                <option value="Books & Mushaf">Books &amp; Mushaf</option>
+                <option value="Other">Other</option>
+              </select>
+              <input
+                type="number"
+                min={0}
+                required
+                value={prodPrice}
+                onChange={(e) => setProdPrice(e.target.value)}
+                placeholder="Price (UGX)"
+                className="px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+              />
+            </div>
+
+            <textarea
+              rows={3}
+              value={prodDesc}
+              onChange={(e) => setProdDesc(e.target.value)}
+              placeholder="Short description, available sizes, or colors..."
+              className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-sm"
+            />
+
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-stone-700 dark:text-zinc-300 block">
+                Product Photo (Optional)
+              </label>
+              <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-stone-300 dark:border-zinc-700 bg-stone-50 dark:bg-zinc-900 text-xs font-semibold cursor-pointer hover:border-[#14532D]">
+                <Upload className="w-3.5 h-3.5" />
+                {prodPhoto ? 'Change Photo' : 'Upload Photo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const dataUrl = await readAndResizeImageFile(file, 900, 0.82);
+                      setProdPhoto(dataUrl);
+                    } catch {
+                      setProdStatusMsg('Could not read that image file.');
+                    }
+                  }}
+                />
+              </label>
+              {prodPhoto && (
+                <div className="relative w-32 h-24 rounded-lg overflow-hidden border border-stone-200 dark:border-zinc-700">
+                  <img src={prodPhoto} alt="Preview" className="w-full h-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setProdPhoto('')}
+                    className="absolute top-1 right-1 p-1 rounded-full bg-black/70 text-white"
+                    aria-label="Remove product photo"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prodInStock}
+                onChange={(e) => setProdInStock(e.target.checked)}
+                className="accent-[#14532D]"
+              />
+              Available in stock
+            </label>
+
+            <button
+              type="submit"
+              className="w-full py-2.5 px-4 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-sm font-semibold"
+            >
+              Post to Projects Office
+            </button>
+          </form>
+
+          <section className="lg:col-span-7 bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+            <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+              Posted Products ({(db.projectProducts || []).length})
+            </h3>
+            {(db.projectProducts || []).length === 0 ? (
+              <p className="text-sm text-stone-500 dark:text-zinc-400 py-8 text-center">
+                No products posted yet. Use the form on the left to post BUMSA T-shirts, stickers,
+                or other Projects Office items.
+              </p>
+            ) : (
+              <div className="divide-y divide-stone-200 dark:divide-zinc-800">
+                {(db.projectProducts || []).map((prod) => (
+                  <div key={prod.id} className="py-3.5 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {prod.imageDataUrl ? (
+                        <img
+                          src={prod.imageDataUrl}
+                          alt={prod.name}
+                          className="w-12 h-12 rounded-lg object-cover border border-stone-200 dark:border-zinc-700 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-12 h-12 rounded-lg bg-stone-100 dark:bg-zinc-900 border border-stone-200 dark:border-zinc-700 flex items-center justify-center text-stone-400 shrink-0">
+                          <ImageIcon className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold truncate">{prod.name}</p>
+                        <p className="text-xs text-stone-500 dark:text-zinc-400">
+                          {prod.category} · UGX {prod.priceUgx.toLocaleString('en-UG')} ·{' '}
+                          {prod.inStock !== false ? 'In Stock' : 'Out of Stock'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onToggleProjectProductStock?.(prod.id)}
+                        className="px-2.5 py-1 rounded-md border border-stone-300 dark:border-zinc-700 text-[11px] font-semibold text-stone-700 dark:text-zinc-200 hover:border-[#14532D]"
+                      >
+                        {prod.inStock !== false ? 'Mark Sold Out' : 'Mark Available'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteProjectProduct?.(prod.id)}
+                        className="p-1.5 rounded-md text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                        aria-label={`Delete ${prod.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
 
       {/* TAB 8: All Platform Images, Logo, Mosque Photo & Constitution Upload */}
       {activeTab === 'branding' && (

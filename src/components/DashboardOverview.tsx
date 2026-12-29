@@ -11,6 +11,7 @@ import {
   MapPin,
   MessageCircle,
   Radio,
+  ShoppingBag,
   UserCheck,
   Users,
   Video,
@@ -35,6 +36,7 @@ import {BumsaPrayerClock} from './BumsaPrayerClock';
 import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
 import {QuranReminderPoster} from './QuranReminderPoster';
+import {AnnouncementPoster} from './AnnouncementPoster';
 
 interface DashboardOverviewProps {
   db: BumsaDatabaseState;
@@ -582,8 +584,8 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
 
         <div className="lg:col-span-7 space-y-6">
-          <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7">
-            <div className="flex items-center justify-between mb-5">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
               <h2 className="font-display text-xl font-semibold text-stone-950 dark:text-white">
                 Campus Announcements
               </h2>
@@ -595,37 +597,58 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 View board
               </button>
             </div>
-            <div className="divide-y divide-stone-200 dark:divide-zinc-800">
-              {pinnedAnnouncements.map((item) => {
-                const concerned = resolveAnnouncementLeaders(
-                  item,
-                  db.leaders,
-                  db.currentLeadershipTerm
-                );
-                return (
-                  <article key={item.id} className="py-4 first:pt-0 last:pb-0 space-y-2">
-                    <p className="text-xs text-stone-500 dark:text-zinc-400">
-                      {item.category} · {item.publishedAt}
-                      {item.pinned ? ' · Pinned' : ''}
-                    </p>
-                    <h3 className="text-base font-semibold text-stone-900 dark:text-white">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-stone-600 dark:text-zinc-300 line-clamp-2">
-                      {item.body}
-                    </p>
-                    {isAdminAuthenticated && (
-                      <ConcernedLeadersStrip
-                        leaders={concerned.slice(0, 3)}
-                        label={`Concerned Leaders (${db.currentLeadershipTerm})`}
-                        compact
-                      />
-                    )}
-                  </article>
-                );
-              })}
-            </div>
+            {pinnedAnnouncements.length === 0 ? (
+              <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 text-center text-sm text-stone-500 dark:text-zinc-400">
+                No announcements posted yet.
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {pinnedAnnouncements.map((item) => {
+                  const concerned = resolveAnnouncementLeaders(
+                    item,
+                    db.leaders,
+                    db.currentLeadershipTerm
+                  );
+                  return (
+                    <div key={item.id} className="space-y-2">
+                      <AnnouncementPoster announcement={item} logoSrc={logoSrc} />
+                      {isAdminAuthenticated && concerned.length > 0 && (
+                        <div className="px-1">
+                          <ConcernedLeadersStrip
+                            leaders={concerned.slice(0, 3)}
+                            label={`Concerned Leaders (${db.currentLeadershipTerm})`}
+                            compact
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('projects')}
+            className="w-full text-left bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 hover:border-[#14532D] dark:hover:border-emerald-600 rounded-2xl p-6 flex items-center justify-between gap-4 transition-colors"
+          >
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center text-[#14532D] dark:text-emerald-300 shrink-0">
+                <ShoppingBag className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
+                  Projects Office
+                </h3>
+                <p className="text-xs text-stone-600 dark:text-zinc-300 mt-0.5">
+                  Browse official BUMSA T-shirts, stickers &amp; campus merchandise
+                  {db.projectProducts?.length ? ` · ${db.projectProducts.length} items` : ''}
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#14532D] dark:text-emerald-400 shrink-0" />
+          </button>
 
           <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-7">
             <div className="flex items-center justify-between mb-5">

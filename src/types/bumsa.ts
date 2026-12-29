@@ -10,6 +10,7 @@ export type NavSection =
   | 'donations'
   | 'account'
   | 'sisters'
+  | 'projects'
   | 'admin';
 
 export interface CampusBrandingConfig {
@@ -182,6 +183,25 @@ export interface WhatsappGroup {
   inviteUrl: string;
   adminPhone: string;
   linkUpdatedAt?: string;
+}
+
+export type ProjectProductCategory =
+  | 'T-Shirt'
+  | 'Sticker'
+  | 'Hoodie'
+  | 'Cap'
+  | 'Books & Mushaf'
+  | 'Other';
+
+export interface ProjectProduct {
+  id: string;
+  name: string;
+  category: ProjectProductCategory;
+  priceUgx: number;
+  description: string;
+  imageDataUrl?: string;
+  inStock: boolean;
+  postedAt: string;
 }
 
 export type SistersAffairsRole = 'grand_admin' | 'shekhat' | 'vice_shekhat' | 'sister';

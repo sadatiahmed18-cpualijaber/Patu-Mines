@@ -1231,66 +1231,7 @@ export const INITIAL_DONATIONS: Donation[] = [
   },
 ];
 
-export const INITIAL_ANNOUNCEMENTS: Announcement[] = [
-  {
-    id: 'ann-1',
-    title: "Jumu'ah Khutbah Schedule & Mosque Solar Maintenance Notice",
-    body: 'Assalamu Alaikum warahmatullahi wabarakatuh. Please be informed that Friday Khutbah begins promptly at 1:00 PM EAT at the Nagongera Campus Mosque. Technicians will install the new solar inverter batteries on Thursday morning between 9:00 AM and 11:00 AM.',
-    category: "Jumu'ah",
-    authorName: 'Ssembusi Kassim',
-    authorRole: 'Imam',
-    leadershipTerm: '2026 / 2027',
-    concernedLeaderIds: ['ldr-2026-imam', 'ldr-2026-1', 'ldr-2026-muazin'],
-    publishedAt: '2026-12-15',
-    pinned: true,
-  },
-  {
-    id: 'ann-2',
-    title: 'Registration Open for Semester II Peer Academic Mentorship',
-    body: 'Year 1 and Year 2 science education students needing structured revision groups in Calculus, Organic Chemistry, or Data Structures should register through the General Coordinator and respective Year Coordinators after Asr prayer.',
-    category: 'Academic',
-    authorName: 'Bukalamu Salafa',
-    authorRole: 'General Coordinator',
-    leadershipTerm: '2026 / 2027',
-    concernedLeaderIds: [
-      'ldr-2026-general-coordinator',
-      'ldr-2026-male-coord-y2',
-      'ldr-2026-female-coord-y2',
-      'ldr-2026-male-coord-y1',
-      'ldr-2026-female-coord-y1',
-    ],
-    publishedAt: '2026-12-13',
-    pinned: true,
-  },
-  {
-    id: 'ann-3',
-    title: 'Call for Contributions: Nagongera Community Charity Drive',
-    body: 'We invite brothers, sisters, and alumni to contribute gently used textbooks, dry food items, or Sadaqah via MTN MoMo / Airtel Money before December 24th for our community outreach in Nagongera Sub-county.',
-    category: 'Welfare',
-    authorName: 'Mutesi Anisa Nakisanda',
-    authorRole: 'Treasurer',
-    leadershipTerm: '2026 / 2027',
-    concernedLeaderIds: [
-      'ldr-2026-treasurer',
-      'ldr-2026-projects-manager',
-      'ldr-2026-chairperson',
-    ],
-    publishedAt: '2026-12-11',
-    pinned: false,
-  },
-  {
-    id: 'ann-4',
-    title: 'Executive Shura Open Consultation Forum',
-    body: 'All registered BUMSA Nagongera members are invited to submit agenda proposals for the upcoming semester general assembly to the Secretary or Chairperson before next Wednesday.',
-    category: 'Official',
-    authorName: 'Nakato Jalia',
-    authorRole: 'Secretary',
-    leadershipTerm: '2026 / 2027',
-    concernedLeaderIds: ['ldr-2026-chairperson', 'ldr-2026-secretary'],
-    publishedAt: '2026-12-08',
-    pinned: false,
-  },
-];
+export const INITIAL_ANNOUNCEMENTS: Announcement[] = [];
 
 export const INITIAL_REMINDERS: DailyReminder[] = [
   {

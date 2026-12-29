@@ -8,6 +8,7 @@ import {
   LeadershipHierarchyView,
 } from './components/CommunityViews';
 import {DashboardOverview} from './components/DashboardOverview';
+import {ProjectsOfficeView} from './components/ProjectsOfficeView';
 import {DonationsView} from './components/DonationsView';
 import {HolyQuranHub} from './components/HolyQuranHub';
 import {IslamicCalendarEventsView} from './components/IslamicCalendarEventsView';
@@ -353,6 +354,13 @@ export default function App() {
           onNavigate={setActiveSection}
         />
       )}
+      {activeSection === 'projects' && (
+        <ProjectsOfficeView
+          products={store.db.projectProducts || []}
+          isAdminAuthenticated={store.isAdminAuthenticated}
+          onOpenAdminProjects={() => setActiveSection('admin')}
+        />
+      )}
       {activeSection === 'admin' && (
         <AdminDashboardView
           db={store.db}
@@ -410,6 +418,9 @@ export default function App() {
           onPushLocalToCloud={store.pushLocalRecordsToCloud}
           dailyAccessLogs={store.dailyAccessLogs}
           onDeleteAccessLog={store.deleteAccessLog}
+          onAddProjectProduct={store.addProjectProduct}
+          onToggleProjectProductStock={store.toggleProjectProductStock}
+          onDeleteProjectProduct={store.deleteProjectProduct}
           onForceSync={store.forceSyncNow}
           onNavigateHome={() => setActiveSection('overview')}
           onNavigateAccount={() => setActiveSection('account')}

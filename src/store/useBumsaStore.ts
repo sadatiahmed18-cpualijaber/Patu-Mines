@@ -40,6 +40,7 @@ import {
   Member,
   MemberGender,
   MemberStatus,
+  ProjectProduct,
   StudentAccount,
   WhatsappGroup,
 } from '../types/bumsa';
@@ -495,6 +496,7 @@ export interface BumsaDatabaseState {
   auditLogs: AuditLogEntry[];
   branding: CampusBrandingConfig;
   customAboutPages: AboutBookPage[];
+  projectProducts: ProjectProduct[];
 }
 
 interface SessionState {
@@ -532,6 +534,7 @@ function getDefaultDatabase(): BumsaDatabaseState {
     auditLogs: INITIAL_AUDIT_LOGS,
     branding: DEFAULT_BRANDING,
     customAboutPages: [],
+    projectProducts: [],
   };
 }
 
@@ -996,6 +999,9 @@ function loadDatabase(): BumsaDatabaseState {
       customAboutPages: Array.isArray(parsed.customAboutPages)
         ? parsed.customAboutPages
         : [],
+      projectProducts: Array.isArray(parsed.projectProducts)
+        ? parsed.projectProducts
+        : [],
     };
   } catch {
     return getDefaultDatabase();
@@ -1099,6 +1105,7 @@ interface ServerPublicState {
   donations: Donation[];
   branding: CampusBrandingConfig;
   customAboutPages: AboutBookPage[];
+  projectProducts?: ProjectProduct[];
 }
 
 function extractPublicState(
@@ -1116,6 +1123,7 @@ function extractPublicState(
     donations: state.donations,
     branding: state.branding,
     customAboutPages: state.customAboutPages,
+    projectProducts: state.projectProducts,
   };
 }
 
@@ -1997,6 +2005,9 @@ export function useBumsaStore() {
             customAboutPages: Array.isArray(remote.customAboutPages)
               ? (remote.customAboutPages as AboutBookPage[])
               : prev.customAboutPages,
+            projectProducts: Array.isArray(remote.projectProducts)
+              ? (remote.projectProducts as ProjectProduct[])
+              : prev.projectProducts,
           };
 
           skipNextPushFingerprintRef.current = JSON.stringify(nextPublicState);
@@ -2020,6 +2031,7 @@ export function useBumsaStore() {
             donations: nextPublicState.donations,
             branding: nextPublicState.branding,
             customAboutPages: nextPublicState.customAboutPages,
+            projectProducts: nextPublicState.projectProducts ?? prev.projectProducts,
           };
         });
 
@@ -3858,6 +3870,59 @@ export function useBumsaStore() {
     [isAdminAuthenticated]
   );
 
+  // Projects Office Products CRUD
+  const addProjectProduct = useCallback(
+    (input: Omit<ProjectProduct, 'id' | 'postedAt'>) => {
+      if (!isAdminAuthenticated) return;
+      const created: ProjectProduct = {
+        ...input,
+        id: makeId('prod'),
+        postedAt: new Date().toISOString().slice(0, 10),
+      };
+      setDb((prev) => ({
+        ...prev,
+        projectProducts: [created, ...(prev.projectProducts || [])],
+        auditLogs: appendLog(
+          prev,
+          adminActorName,
+          'Posted Projects Office Product',
+          `${created.name} (${created.category})`
+        ),
+      }));
+    },
+    [isAdminAuthenticated, adminActorName, appendLog]
+  );
+
+  const toggleProjectProductStock = useCallback(
+    (productId: string) => {
+      if (!isAdminAuthenticated) return;
+      setDb((prev) => ({
+        ...prev,
+        projectProducts: (prev.projectProducts || []).map((p) =>
+          p.id === productId ? {...p, inStock: p.inStock === false} : p
+        ),
+      }));
+    },
+    [isAdminAuthenticated]
+  );
+
+  const deleteProjectProduct = useCallback(
+    (productId: string) => {
+      if (!isAdminAuthenticated) return;
+      setDb((prev) => ({
+        ...prev,
+        projectProducts: (prev.projectProducts || []).filter((p) => p.id !== productId),
+        auditLogs: appendLog(
+          prev,
+          adminActorName,
+          'Removed Projects Office Product',
+          productId
+        ),
+      }));
+    },
+    [isAdminAuthenticated, adminActorName, appendLog]
+  );
+
   // Leadership Hierarchy CRUD, Per-Academic-Year Rank & Annual Handover
   const setActiveLeadershipTerm = useCallback(
     (newTerm: string): {ok: boolean; error?: string} => {
@@ -4250,6 +4315,9 @@ export function useBumsaStore() {
           emailNotifications: Array.isArray(parsed.emailNotifications)
             ? parsed.emailNotifications
             : [],
+          projectProducts: Array.isArray(parsed.projectProducts)
+            ? parsed.projectProducts
+            : [],
           branding:
             parsed.branding && typeof parsed.branding === 'object'
               ? {
@@ -4332,6 +4400,9 @@ export function useBumsaStore() {
     deleteAnnouncement,
     addReminder,
     deleteReminder,
+    addProjectProduct,
+    toggleProjectProductStock,
+    deleteProjectProduct,
     addLeader,
     updateLeader,
     moveLeaderRank,

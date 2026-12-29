@@ -37,6 +37,7 @@ import {
 } from '../utils/leadershipHelpers';
 import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 import {QuranReminderPoster} from './QuranReminderPoster';
+import {AnnouncementPoster} from './AnnouncementPoster';
 
 interface AnnouncementsAndRemindersProps {
   announcements: Announcement[];
@@ -105,7 +106,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
       seen.add(key);
       combined.push(item);
     }
-    return combined.slice(0, 6);
+    return combined.slice(0, 1);
   })();
 
   const siyarStories = getRecentSiyarStories(3, now);
@@ -425,7 +426,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
             </div>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-5">
             {sortedAnnouncements.length === 0 ? (
               <div className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-8 text-center text-sm text-stone-500 dark:text-zinc-400">
                 No announcements found under this category.
@@ -437,35 +438,11 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                   leaders,
                   currentLeadershipTerm
                 );
-                const leadAuthor = concerned[0];
                 return (
-                  <article
-                    key={item.id}
-                    className="bg-white dark:bg-[#121916] border border-stone-200 dark:border-zinc-800 rounded-2xl p-6 space-y-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-zinc-400">
-                      <span className="flex items-center gap-1.5">
-                        {item.pinned && (
-                          <Pin className="w-3.5 h-3.5 text-[#14532D] dark:text-emerald-400" />
-                        )}
-                        {item.category} · {item.publishedAt}
-                      </span>
-                      {isAdminAuthenticated && (
-                        <span className="font-medium text-stone-600 dark:text-zinc-300">
-                          {leadAuthor
-                            ? `${leadAuthor.fullName} · ${leadAuthor.title}`
-                            : `${item.authorName} · ${item.authorRole}`}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="font-display text-lg font-semibold text-stone-950 dark:text-white">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-stone-600 dark:text-zinc-300 leading-relaxed">
-                      {item.body}
-                    </p>
-                    {isAdminAuthenticated && (
-                      <div className="pt-2 border-t border-stone-200 dark:border-zinc-800">
+                  <div key={item.id} className="space-y-2">
+                    <AnnouncementPoster announcement={item} />
+                    {isAdminAuthenticated && concerned.length > 0 && (
+                      <div className="px-2">
                         <ConcernedLeadersStrip
                           leaders={concerned}
                           label={`Concerned Leaders · ${currentLeadershipTerm}`}
@@ -473,7 +450,7 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
                         />
                       </div>
                     )}
-                  </article>
+                  </div>
                 );
               })
             )}

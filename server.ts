@@ -60,6 +60,7 @@ interface ServerPublicState {
   donations: unknown[];
   branding: Record<string, unknown>;
   customAboutPages: unknown[];
+  projectProducts?: unknown[];
 }
 
 interface ServerAdminConfig {
@@ -120,6 +121,7 @@ function createDefaultEnvelope(): PersistedEnvelope {
       donations: [],
       branding: {},
       customAboutPages: [],
+      projectProducts: [],
     },
     adminConfig: {
       primaryAdminEmail: process.env.BUMSA_ADMIN_EMAIL || 'bategasadati10@gmail.com',
@@ -1568,6 +1570,11 @@ async function startServer() {
       customAboutPages: Array.isArray(incoming.customAboutPages)
         ? incoming.customAboutPages.slice(0, 100)
         : prev.customAboutPages,
+      projectProducts: Array.isArray(incoming.projectProducts)
+        ? incoming.projectProducts.slice(0, 200)
+        : Array.isArray(prev.projectProducts)
+          ? prev.projectProducts
+          : [],
     };
 
     stateEnvelope = {
