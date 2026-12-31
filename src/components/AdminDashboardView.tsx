@@ -43,6 +43,7 @@ import {
   QURAN_BANNER_IMAGE,
 } from '../data/seedData';
 import {BumsaDatabaseState, estimateGraduationDate} from '../store/useBumsaStore';
+import {AdminDarasaAttendanceTab} from './AdminDarasaAttendanceTab';
 import {
   AdminSessionInfo,
   Announcement,
@@ -229,6 +230,7 @@ type AdminTab =
   | 'members'
   | 'dailyaccess'
   | 'events'
+  | 'darasa'
   | 'donations'
   | 'livefeed'
   | 'communications'
@@ -1265,6 +1267,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             ['donations', `Donations DB (${db.donations.length})`],
             ['livefeed', `Live Feed & WhatsApp (${db.liveFeed.length})`],
             ['events', `Events (${db.events.length})`],
+            ['darasa', 'Sunday Darasa (12 wks)'],
             ['communications', 'Notices & Reminders'],
             ['projects', `Projects Office (${(db.projectProducts || []).length})`],
             ['leadership', 'Leadership'],
@@ -6327,6 +6330,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             )}
           </section>
         </div>
+      )}
+
+      {/* Sunday Darasa 12-Week Attendance Tab */}
+      {activeTab === 'darasa' && (
+        <AdminDarasaAttendanceTab
+          adminAuth={adminAuth}
+          members={db.members}
+          accounts={db.accounts}
+        />
       )}
 
       {/* TAB 8: All Platform Images, Logo, Mosque Photo & Constitution Upload */}

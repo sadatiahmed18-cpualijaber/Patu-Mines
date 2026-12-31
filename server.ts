@@ -90,6 +90,29 @@ interface ServerSistersAffairs {
   updatedAt: number;
 }
 
+interface ServerDarasaSessionMeta {
+  week: number;
+  date?: string;
+  topic?: string;
+}
+
+interface ServerDarasaStudentRecord {
+  studentKey: string;
+  regNumber: string;
+  fullName: string;
+  email: string;
+  weeks: Record<string, 'present' | 'absent'>;
+  updatedAt: string;
+}
+
+interface ServerDarasaAttendance {
+  semesterLabel: string;
+  totalWeeks: number;
+  sessions: ServerDarasaSessionMeta[];
+  records: Record<string, ServerDarasaStudentRecord>;
+  updatedAt: number;
+}
+
 interface ServerPrivateData {
   updatedAt: number;
   members: Array<Record<string, unknown>>;
@@ -97,6 +120,7 @@ interface ServerPrivateData {
   adminNotifications: Array<Record<string, unknown>>;
   dailyAccessLogs: Array<Record<string, unknown>>;
   sistersAffairs: ServerSistersAffairs;
+  darasaAttendance?: ServerDarasaAttendance;
 }
 
 interface PersistedEnvelope {
@@ -135,7 +159,105 @@ function createDefaultEnvelope(): PersistedEnvelope {
       adminNotifications: [],
       dailyAccessLogs: [],
       sistersAffairs: createDefaultSistersAffairs(),
+      darasaAttendance: createDefaultDarasaAttendance(),
     },
+  };
+}
+
+const DARASA_TOTAL_WEEKS = 12;
+
+function createDefaultDarasaAttendance(): ServerDarasaAttendance {
+  return {
+    semesterLabel: 'Semester I · 2026/2027',
+    totalWeeks: DARASA_TOTAL_WEEKS,
+    sessions: Array.from({length: DARASA_TOTAL_WEEKS}, (_, idx) => ({
+      week: idx + 1,
+      date: '',
+      topic: '',
+    })),
+    records: {},
+    updatedAt: 0,
+  };
+}
+
+function normalizeDarasaStudentKey(regNumber: unknown, email: unknown): string {
+  const reg = typeof regNumber === 'string' ? regNumber.trim().toUpperCase().replace(/\s+/g, '') : '';
+  if (reg.length >= 3) return reg;
+  const mail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (mail && mail.includes('@')) return mail;
+  return '';
+}
+
+function normalizeDarasaAttendance(raw: unknown): ServerDarasaAttendance {
+  const base = createDefaultDarasaAttendance();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Record<string, unknown>;
+  const semesterLabel =
+    typeof obj.semesterLabel === 'string' && obj.semesterLabel.trim()
+      ? obj.semesterLabel.trim().slice(0, 80)
+      : base.semesterLabel;
+
+  const sessionByWeek = new Map<number, ServerDarasaSessionMeta>();
+  if (Array.isArray(obj.sessions)) {
+    for (const s of obj.sessions) {
+      if (!s || typeof s !== 'object') continue;
+      const sr = s as Record<string, unknown>;
+      const w = Number(sr.week);
+      if (Number.isInteger(w) && w >= 1 && w <= DARASA_TOTAL_WEEKS) {
+        sessionByWeek.set(w, {
+          week: w,
+          date: typeof sr.date === 'string' ? sr.date.trim().slice(0, 20) : '',
+          topic: typeof sr.topic === 'string' ? sr.topic.trim().slice(0, 120) : '',
+        });
+      }
+    }
+  }
+  const sessions: ServerDarasaSessionMeta[] = Array.from(
+    {length: DARASA_TOTAL_WEEKS},
+    (_, idx) => {
+      const w = idx + 1;
+      return sessionByWeek.get(w) ?? {week: w, date: '', topic: ''};
+    }
+  );
+
+  const records: Record<string, ServerDarasaStudentRecord> = {};
+  if (obj.records && typeof obj.records === 'object') {
+    for (const [k, val] of Object.entries(obj.records as Record<string, unknown>)) {
+      if (!val || typeof val !== 'object') continue;
+      const vr = val as Record<string, unknown>;
+      const key = normalizeDarasaStudentKey(vr.regNumber || k, vr.email);
+      if (!key) continue;
+      const weeks: Record<string, 'present' | 'absent'> = {};
+      if (vr.weeks && typeof vr.weeks === 'object') {
+        for (const [wk, status] of Object.entries(vr.weeks as Record<string, unknown>)) {
+          const wkNum = Number(wk);
+          if (
+            Number.isInteger(wkNum) &&
+            wkNum >= 1 &&
+            wkNum <= DARASA_TOTAL_WEEKS &&
+            (status === 'present' || status === 'absent')
+          ) {
+            weeks[String(wkNum)] = status;
+          }
+        }
+      }
+      records[key] = {
+        studentKey: key,
+        regNumber: typeof vr.regNumber === 'string' ? vr.regNumber.trim().toUpperCase().slice(0, 40) : key,
+        fullName: typeof vr.fullName === 'string' ? vr.fullName.trim().slice(0, 120) : 'Student',
+        email: typeof vr.email === 'string' ? vr.email.trim().toLowerCase().slice(0, 160) : '',
+        weeks,
+        updatedAt: typeof vr.updatedAt === 'string' ? vr.updatedAt.slice(0, 40) : '',
+      };
+    }
+  }
+
+  return {
+    semesterLabel,
+    totalWeeks: DARASA_TOTAL_WEEKS,
+    sessions,
+    records,
+    updatedAt: typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) ? obj.updatedAt : 0,
   };
 }
 
@@ -650,6 +772,7 @@ function loadEnvelope(): PersistedEnvelope {
                         : 0,
                   }
                 : defaults,
+            darasaAttendance: normalizeDarasaAttendance(envelope.privateData.darasaAttendance),
           };
           if (mutated || privateMutated) {
             saveEnvelope(envelope);
@@ -2441,6 +2564,256 @@ async function startServer() {
         shekhatPasscode: nextSisters.shekhatPasscode,
         viceShekhatEmail: nextSisters.viceShekhatEmail,
         viceShekhatPasscode: nextSisters.viceShekhatPasscode,
+      },
+    });
+  });
+
+  // ===== WEEKLY SUNDAY DARASA ATTENDANCE (12 Weeks / Semester) =====
+  // Admin-ONLY writes; Student Account gets strictly READ-ONLY view of their own attendance.
+  app.post('/api/admin/darasa-attendance', (req, res) => {
+    const body = req.body as {auth?: {email?: unknown; passcode?: unknown}};
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Not authorized. Grand Admin access required.'});
+      return;
+    }
+
+    const attendance = normalizeDarasaAttendance(stateEnvelope.privateData.darasaAttendance);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      attendance,
+    });
+  });
+
+  app.post('/api/admin/darasa-attendance/mark', (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+      regNumber?: unknown;
+      email?: unknown;
+      fullName?: unknown;
+      week?: unknown;
+      status?: unknown;
+    };
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Only the BUMSA Admin can mark Sunday Darasa attendance.'});
+      return;
+    }
+
+    const weekNum = Number(body?.week);
+    if (!Number.isInteger(weekNum) || weekNum < 1 || weekNum > DARASA_TOTAL_WEEKS) {
+      res.status(400).json({ok: false, error: 'Week must be between 1 and 12.'});
+      return;
+    }
+
+    const studentKey = normalizeDarasaStudentKey(body?.regNumber, body?.email);
+    if (!studentKey) {
+      res.status(400).json({ok: false, error: 'A valid student registration number or email is required.'});
+      return;
+    }
+
+    const rawStatus = body?.status;
+    if (rawStatus !== 'present' && rawStatus !== 'absent' && rawStatus !== null && rawStatus !== '') {
+      res.status(400).json({ok: false, error: 'Status must be present, absent, or null to clear.'});
+      return;
+    }
+
+    const attendance = normalizeDarasaAttendance(stateEnvelope.privateData.darasaAttendance);
+    const existing = attendance.records[studentKey];
+    const nextWeeks: Record<string, 'present' | 'absent'> = {...(existing?.weeks ?? {})};
+    if (rawStatus === 'present' || rawStatus === 'absent') {
+      nextWeeks[String(weekNum)] = rawStatus;
+    } else {
+      delete nextWeeks[String(weekNum)];
+    }
+
+    const stamp = new Date().toISOString();
+    const regClean = safeText(body?.regNumber, 40).toUpperCase() || existing?.regNumber || studentKey;
+    const emailClean = safeText(body?.email, 160).toLowerCase() || existing?.email || '';
+    const nameClean = safeText(body?.fullName, 120) || existing?.fullName || 'Student';
+
+    attendance.records[studentKey] = {
+      studentKey,
+      regNumber: regClean,
+      fullName: nameClean,
+      email: emailClean,
+      weeks: nextWeeks,
+      updatedAt: stamp,
+    };
+    attendance.updatedAt = Date.now();
+
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        darasaAttendance: attendance,
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, attendance});
+  });
+
+  app.post('/api/admin/darasa-attendance/bulk', (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+      week?: unknown;
+      status?: unknown;
+      students?: unknown;
+    };
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Only the BUMSA Admin can mark Sunday Darasa attendance.'});
+      return;
+    }
+
+    const weekNum = Number(body?.week);
+    if (!Number.isInteger(weekNum) || weekNum < 1 || weekNum > DARASA_TOTAL_WEEKS) {
+      res.status(400).json({ok: false, error: 'Week must be between 1 and 12.'});
+      return;
+    }
+
+    const rawStatus = body?.status;
+    if (rawStatus !== 'present' && rawStatus !== 'absent' && rawStatus !== null && rawStatus !== '') {
+      res.status(400).json({ok: false, error: 'Status must be present, absent, or null.'});
+      return;
+    }
+
+    if (!Array.isArray(body?.students) || body.students.length === 0) {
+      res.status(400).json({ok: false, error: 'No students supplied for bulk update.'});
+      return;
+    }
+
+    const attendance = normalizeDarasaAttendance(stateEnvelope.privateData.darasaAttendance);
+    const stamp = new Date().toISOString();
+
+    for (const item of body.students.slice(0, 1000)) {
+      if (!item || typeof item !== 'object') continue;
+      const sr = item as Record<string, unknown>;
+      const studentKey = normalizeDarasaStudentKey(sr.regNumber, sr.email);
+      if (!studentKey) continue;
+      const existing = attendance.records[studentKey];
+      const nextWeeks: Record<string, 'present' | 'absent'> = {...(existing?.weeks ?? {})};
+      if (rawStatus === 'present' || rawStatus === 'absent') {
+        nextWeeks[String(weekNum)] = rawStatus;
+      } else {
+        delete nextWeeks[String(weekNum)];
+      }
+      attendance.records[studentKey] = {
+        studentKey,
+        regNumber: safeText(sr.regNumber, 40).toUpperCase() || existing?.regNumber || studentKey,
+        fullName: safeText(sr.fullName, 120) || existing?.fullName || 'Student',
+        email: safeText(sr.email, 160).toLowerCase() || existing?.email || '',
+        weeks: nextWeeks,
+        updatedAt: stamp,
+      };
+    }
+
+    attendance.updatedAt = Date.now();
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        darasaAttendance: attendance,
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, attendance});
+  });
+
+  app.post('/api/admin/darasa-attendance/session', (req, res) => {
+    const body = req.body as {
+      auth?: {email?: unknown; passcode?: unknown};
+      semesterLabel?: unknown;
+      week?: unknown;
+      date?: unknown;
+      topic?: unknown;
+    };
+    if (!isAuthorizedAdmin(body?.auth, stateEnvelope.adminConfig)) {
+      res.status(403).json({ok: false, error: 'Only the BUMSA Admin can update Sunday Darasa settings.'});
+      return;
+    }
+
+    const attendance = normalizeDarasaAttendance(stateEnvelope.privateData.darasaAttendance);
+    if (typeof body?.semesterLabel === 'string' && body.semesterLabel.trim()) {
+      attendance.semesterLabel = body.semesterLabel.trim().slice(0, 80);
+    }
+
+    if (body?.week !== undefined && body?.week !== null) {
+      const weekNum = Number(body.week);
+      if (!Number.isInteger(weekNum) || weekNum < 1 || weekNum > DARASA_TOTAL_WEEKS) {
+        res.status(400).json({ok: false, error: 'Week must be between 1 and 12.'});
+        return;
+      }
+      attendance.sessions = attendance.sessions.map((s) =>
+        s.week === weekNum
+          ? {
+              week: weekNum,
+              date: typeof body.date === 'string' ? body.date.trim().slice(0, 20) : s.date || '',
+              topic: typeof body.topic === 'string' ? body.topic.trim().slice(0, 120) : s.topic || '',
+            }
+          : s
+      );
+    }
+
+    attendance.updatedAt = Date.now();
+    stateEnvelope = {
+      ...stateEnvelope,
+      privateData: {
+        ...stateEnvelope.privateData,
+        darasaAttendance: attendance,
+      },
+    };
+    saveEnvelope(stateEnvelope);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ok: true, attendance});
+  });
+
+  // Read-only student endpoint: returns ONLY the requested student's own 12-week Darasa ticks/crosses
+  app.post('/api/student/darasa-attendance', (req, res) => {
+    const body = req.body as {regNumber?: unknown; email?: unknown};
+    const regKey = normalizeDarasaStudentKey(body?.regNumber, '');
+    const emailClean = safeText(body?.email, 160).toLowerCase();
+
+    if (!regKey && (!emailClean || !emailClean.includes('@'))) {
+      res.status(400).json({ok: false, error: 'Registration number or email is required.'});
+      return;
+    }
+
+    const attendance = normalizeDarasaAttendance(stateEnvelope.privateData.darasaAttendance);
+    let record: ServerDarasaStudentRecord | undefined =
+      (regKey && attendance.records[regKey]) ||
+      (emailClean ? attendance.records[emailClean] : undefined);
+
+    if (!record) {
+      const allRecords = Object.values(attendance.records);
+      record = allRecords.find(
+        (r) =>
+          (regKey && normalizeDarasaStudentKey(r.regNumber, '') === regKey) ||
+          (emailClean && r.email && r.email.trim().toLowerCase() === emailClean)
+      );
+    }
+
+    const weeks: Record<string, 'present' | 'absent'> = record?.weeks ? {...record.weeks} : {};
+    let presentCount = 0;
+    let absentCount = 0;
+    for (let w = 1; w <= DARASA_TOTAL_WEEKS; w++) {
+      const st = weeks[String(w)];
+      if (st === 'present') presentCount++;
+      else if (st === 'absent') absentCount++;
+    }
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      ok: true,
+      summary: {
+        semesterLabel: attendance.semesterLabel,
+        totalWeeks: DARASA_TOTAL_WEEKS,
+        sessions: attendance.sessions,
+        weeks,
+        presentCount,
+        absentCount,
+        unmarkedCount: Math.max(0, DARASA_TOTAL_WEEKS - presentCount - absentCount),
+        updatedAt: attendance.updatedAt,
       },
     });
   });

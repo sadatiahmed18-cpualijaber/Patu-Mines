@@ -372,3 +372,40 @@ export interface AyahItem {
   latin?: string;
   english: string;
 }
+
+export type DarasaAttendanceStatus = 'present' | 'absent';
+
+export interface DarasaSessionMeta {
+  week: number;
+  date?: string;
+  topic?: string;
+}
+
+export interface DarasaStudentRecord {
+  studentKey: string;
+  regNumber: string;
+  fullName: string;
+  email: string;
+  weeks: Record<string, DarasaAttendanceStatus>;
+  updatedAt: string;
+}
+
+export interface DarasaAttendanceState {
+  semesterLabel: string;
+  totalWeeks: number;
+  sessions: DarasaSessionMeta[];
+  records: Record<string, DarasaStudentRecord>;
+  updatedAt: number;
+}
+
+export interface StudentDarasaAttendanceSummary {
+  semesterLabel: string;
+  totalWeeks: number;
+  sessions: DarasaSessionMeta[];
+  weeks: Record<string, DarasaAttendanceStatus>;
+  presentCount: number;
+  absentCount: number;
+  unmarkedCount: number;
+  updatedAt: number;
+}
+

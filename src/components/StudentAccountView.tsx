@@ -24,6 +24,7 @@ import {
   StudentAccount,
 } from '../types/bumsa';
 import {readAndResizeImageFile} from '../utils/imageResize';
+import {StudentDarasaAttendanceCard} from './StudentDarasaAttendanceCard';
 
 interface StudentAccountViewProps {
   currentUser: StudentAccount | null;
@@ -1215,6 +1216,9 @@ export const StudentAccountView: React.FC<StudentAccountViewProps> = ({
           </section>
         </div>
       </div>
+
+      {/* Weekly Sunday Darasa 12-Week Attendance (Read-Only, Marked by Admin) */}
+      <StudentDarasaAttendanceCard currentUser={currentUser} />
     </div>
   );
 };

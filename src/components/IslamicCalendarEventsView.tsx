@@ -486,6 +486,20 @@ export const IslamicCalendarEventsView: React.FC<IslamicCalendarEventsViewProps>
                     </button>
                   )}
                 </div>
+                {(evt.id === 'evt-4' || evt.title.toLowerCase().includes('weekly sunday darasa')) && (
+                  <div className="pt-3 border-t border-dashed border-stone-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-stone-600 dark:text-zinc-400">
+                      12-week semester attendance (✓ / ✗) is marked by the Admin.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onNavigateAccount}
+                      className="font-semibold text-[#14532D] dark:text-emerald-400 hover:underline whitespace-nowrap"
+                    >
+                      View My Attendance
+                    </button>
+                  </div>
+                )}
               </article>
             );
           })}
