@@ -48,6 +48,7 @@ import {
   deleteCloudAccessLog,
   deleteCloudAccount,
   deleteCloudMember,
+  fetchCloudRegistrationsOnce,
   isVerifiedGrandAdminUser,
   markCloudNotifRead,
   recordDailyAccessToCloud,
@@ -67,6 +68,8 @@ const DB_STORAGE_KEY = 'bumsa_nagongera_db_v1';
 const SESSION_STORAGE_KEY = 'bumsa_nagongera_session_v1';
 const SERVER_SYNC_TIMESTAMP_KEY = 'bumsa_server_updated_at_v1';
 const SERVER_PENDING_ADMIN_SYNC_KEY = 'bumsa_pending_admin_sync_v1';
+const PENDING_REG_OUTBOX_KEY = 'bumsa_pending_registrations_v1';
+const ACCOUNT_RECONCILED_PREFIX = 'bumsa_acc_reconciled_v1:';
 const CURRENT_SCHEMA_VERSION = 24;
 const AUTO_UPDATE_STORAGE_KEY = 'bumsa_auto_update_v1';
 const DEFAULT_PRIMARY_ADMIN_EMAIL = 'bategasadati10@gmail.com';
@@ -962,13 +965,19 @@ function loadDatabase(): BumsaDatabaseState {
       normalizedSchedule.liveFeed
     );
 
+    const membersWithAllAccounts = ensureAccountsRepresentedInMembers(
+      reconciled.members,
+      reconciled.accounts,
+      primaryAdminEmail
+    );
+
     return {
       schemaVersion: CURRENT_SCHEMA_VERSION,
       primaryAdminName,
       primaryAdminEmail,
       adminPasscode: validFiveDigitPasscode,
       delegatedAdmins,
-      members: reconciled.members,
+      members: membersWithAllAccounts,
       events: normalizedSchedule.events,
       donations: Array.isArray(parsed.donations) ? parsed.donations : defaults.donations,
       announcements: normalizedAnnouncements,
@@ -1137,6 +1146,174 @@ function readStoredServerUpdatedAt(): number {
   }
 }
 
+interface PendingRegOutboxItem {
+  id: string;
+  kind: 'member' | 'account' | 'notif';
+  payload: Member | StudentAccount | AdminNotification;
+  serverSynced: boolean;
+  cloudSynced: boolean;
+  allowNonPending?: boolean;
+}
+
+function readPendingOutbox(): PendingRegOutboxItem[] {
+  try {
+    const raw = localStorage.getItem(PENDING_REG_OUTBOX_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as PendingRegOutboxItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingOutbox(items: PendingRegOutboxItem[]) {
+  try {
+    if (items.length === 0) {
+      localStorage.removeItem(PENDING_REG_OUTBOX_KEY);
+    } else {
+      localStorage.setItem(PENDING_REG_OUTBOX_KEY, JSON.stringify(items.slice(-100)));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function enqueuePendingOutbox(item: PendingRegOutboxItem) {
+  const existing = readPendingOutbox();
+  const filtered = existing.filter((i) => !(i.kind === item.kind && i.id === item.id));
+  writePendingOutbox([...filtered, item]);
+}
+
+let outboxFlushInFlight = false;
+async function flushPendingOutbox(): Promise<void> {
+  if (outboxFlushInFlight) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  const items = readPendingOutbox();
+  if (items.length === 0) return;
+  outboxFlushInFlight = true;
+  try {
+    const remaining: PendingRegOutboxItem[] = [];
+    for (const item of items) {
+      let serverSynced = item.serverSynced;
+      let cloudSynced = item.cloudSynced;
+
+      if (item.kind === 'account') {
+        const acc = item.payload as StudentAccount;
+        if (!serverSynced && acc.password && acc.password.length >= 4) {
+          try {
+            const res = await fetch('/api/registrations/account', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({...acc, syncRetry: true}),
+            });
+            if (res.ok || res.status === 409) {
+              serverSynced = true;
+            }
+          } catch {
+            // Keep queued
+          }
+        } else if (!serverSynced) {
+          serverSynced = true;
+        }
+        if (!cloudSynced) {
+          const r = await saveStudentAccountToCloud(acc);
+          if (r.ok) cloudSynced = true;
+        }
+      } else if (item.kind === 'member') {
+        const mem = item.payload as Member;
+        if (!serverSynced) {
+          try {
+            const res = await fetch('/api/registrations/member', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({...mem, syncRetry: true}),
+            });
+            if (res.ok || res.status === 409) {
+              serverSynced = true;
+            }
+          } catch {
+            // Keep queued
+          }
+        }
+        if (!cloudSynced) {
+          const r = await saveMemberRegistrationToCloud(mem, {
+            allowNonPending: item.allowNonPending,
+          });
+          if (r.ok) cloudSynced = true;
+        }
+      } else if (item.kind === 'notif') {
+        serverSynced = true;
+        if (!cloudSynced) {
+          const r = await saveAdminNotificationToCloud(item.payload as AdminNotification);
+          if (r.ok) cloudSynced = true;
+        }
+      }
+
+      if (!serverSynced || !cloudSynced) {
+        remaining.push({...item, serverSynced, cloudSynced});
+      }
+    }
+    writePendingOutbox(remaining);
+  } finally {
+    outboxFlushInFlight = false;
+  }
+}
+
+function memberFromAccount(acc: StudentAccount): Member {
+  return {
+    id: acc.id.startsWith('acc-') ? `mem-from-${acc.id.slice(4)}` : `mem-from-${acc.id}`,
+    fullName: acc.fullName,
+    regNumber: acc.regNumber,
+    email: acc.email,
+    phone: acc.phone || 'Not provided',
+    gender: acc.gender === 'Sister' ? 'Sister' : 'Brother',
+    faculty: acc.faculty || 'Busitema University',
+    program: acc.program || 'Undergraduate',
+    yearOfStudy: acc.yearOfStudy || 'Year 1',
+    yearOfEntry: acc.yearOfEntry,
+    graduationDate: acc.graduationDate,
+    residence: acc.hostel || acc.placeOfResidence || 'Nagongera Campus',
+    hostel: acc.hostel,
+    placeOfResidence: acc.placeOfResidence,
+    nextOfKin: acc.nextOfKin,
+    committee: 'General Membership',
+    photoDataUrl: acc.photoDataUrl,
+    status:
+      acc.membershipStatus === 'Alumni'
+        ? 'Alumni'
+        : acc.membershipStatus === 'Pending'
+          ? 'Pending'
+          : 'Active',
+    joinedAt: acc.createdAt || todayIsoLocal(),
+  };
+}
+
+function ensureAccountsRepresentedInMembers(
+  members: Member[],
+  accounts: StudentAccount[],
+  primaryAdminEmail: string
+): Member[] {
+  const primaryLower = primaryAdminEmail.trim().toLowerCase();
+  const seenRegs = new Set(
+    members.map((m) => (m.regNumber || '').trim().toUpperCase()).filter(Boolean)
+  );
+  const seenEmails = new Set(
+    members.map((m) => (m.email || '').trim().toLowerCase()).filter(Boolean)
+  );
+  const additions: Member[] = [];
+  for (const acc of accounts) {
+    if (acc.isPrimaryAdmin) continue;
+    const emailLower = (acc.email || '').trim().toLowerCase();
+    const regUpper = (acc.regNumber || '').trim().toUpperCase();
+    if (!emailLower || emailLower === primaryLower) continue;
+    if ((regUpper && seenRegs.has(regUpper)) || seenEmails.has(emailLower)) continue;
+    if (regUpper) seenRegs.add(regUpper);
+    seenEmails.add(emailLower);
+    additions.push(memberFromAccount(acc));
+  }
+  return additions.length > 0 ? [...additions, ...members] : members;
+}
+
 export function useBumsaStore() {
   const [db, setDb] = useState<BumsaDatabaseState>(() => loadDatabase());
   const [session, setSession] = useState<SessionState>(() => loadSession());
@@ -1296,25 +1473,27 @@ export function useBumsaStore() {
           return {ok: true, message: 'Synced local records to server.', addedMembers: 0};
         }
 
-        let addedMembers = 0;
-        const seenMemberKeys = new Set<string>();
-        const mergedMembers: Member[] = [];
-        const localRegKeys = new Set(
-          db.members.map((m) => (m.regNumber || '').trim().toUpperCase()).filter(Boolean)
-        );
-        const pushMember = (m: Member, isRemote: boolean) => {
-          if (!m || !m.regNumber) return;
-          const regKey = m.regNumber.trim().toUpperCase();
-          const idKey = `id:${m.id}`;
-          if (seenMemberKeys.has(regKey) || seenMemberKeys.has(idKey)) return;
-          seenMemberKeys.add(regKey);
-          seenMemberKeys.add(idKey);
-          mergedMembers.push(m);
-          if (isRemote && !localRegKeys.has(regKey)) addedMembers += 1;
-        };
-        // Remote-first so server-stored registrations and edits always appear accurately
-        for (const rm of remoteMembers) pushMember(rm, true);
-        for (const m of db.members) pushMember(m, false);
+        const cloudSnapshot = await fetchCloudRegistrationsOnce().catch(() => ({
+          ok: false,
+          members: [] as Member[],
+          accounts: [] as StudentAccount[],
+          notifications: [] as AdminNotification[],
+          error: undefined as string | undefined,
+        }));
+        const cloudMembers = cloudSnapshot.ok ? cloudSnapshot.members : [];
+        const cloudAccounts = cloudSnapshot.ok ? cloudSnapshot.accounts : [];
+        const cloudNotifs = cloudSnapshot.ok ? cloudSnapshot.notifications : [];
+        if (cloudSnapshot.ok) {
+          setCloudSyncCounts((prev) => ({
+            ...prev,
+            members: cloudMembers.length,
+            accounts: cloudAccounts.length,
+            notifications: cloudNotifs.length,
+          }));
+          setCloudLastSyncLabel(
+            `Live cloud sync active · ${new Date().toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}`
+          );
+        }
 
         const localAccById = new Map<string, StudentAccount>();
         const localAccByEmail = new Map<string, StudentAccount>();
@@ -1349,12 +1528,40 @@ export function useBumsaStore() {
             });
           }
         };
+        for (const ca of cloudAccounts) pushAcc(ca);
         for (const ra of remoteAccounts) pushAcc(ra);
         for (const a of db.accounts) pushAcc(a);
 
+        // Remote-first + cloud-first so registrations from every phone appear accurately
+        const seenMemberKeys = new Set<string>();
+        const mergedMembersRaw: Member[] = [];
+        const localRegKeys = new Set(
+          db.members.map((m) => (m.regNumber || '').trim().toUpperCase()).filter(Boolean)
+        );
+        let addedMembers = 0;
+        const pushMember = (m: Member, isRemote: boolean) => {
+          if (!m || !m.regNumber) return;
+          const regKey = m.regNumber.trim().toUpperCase();
+          const idKey = `id:${m.id}`;
+          if (seenMemberKeys.has(regKey) || seenMemberKeys.has(idKey)) return;
+          seenMemberKeys.add(regKey);
+          seenMemberKeys.add(idKey);
+          mergedMembersRaw.push(m);
+          if (isRemote && !localRegKeys.has(regKey)) addedMembers += 1;
+        };
+        for (const cm of cloudMembers) pushMember(cm, true);
+        for (const rm of remoteMembers) pushMember(rm, true);
+        for (const m of db.members) pushMember(m, false);
+
+        const mergedMembers = ensureAccountsRepresentedInMembers(
+          mergedMembersRaw,
+          mergedAccounts,
+          db.primaryAdminEmail
+        );
+
         const seenNotifIds = new Set<string>();
         const mergedNotifs: AdminNotification[] = [];
-        for (const n of [...remoteNotifs, ...db.adminNotifications]) {
+        for (const n of [...cloudNotifs, ...remoteNotifs, ...db.adminNotifications]) {
           if (!n || !n.id || seenNotifIds.has(n.id)) continue;
           seenNotifIds.add(n.id);
           mergedNotifs.push(n);
@@ -1399,14 +1606,16 @@ export function useBumsaStore() {
           addedMembers,
           message:
             addedMembers > 0
-              ? `Synced ${addedMembers} new student registration(s)!`
-              : `Up to date — ${mergedMembers.length} member(s), ${mergedAccounts.length} account(s).`,
+              ? `Synced ${addedMembers} new student registration(s)! Total: ${mergedMembers.length} member(s), ${mergedAccounts.length} account(s).`
+              : cloudSnapshot.ok
+                ? `Synced Server + Firebase Cloud — ${mergedMembers.length} member(s), ${mergedAccounts.length} account(s).`
+                : `Up to date — ${mergedMembers.length} member(s), ${mergedAccounts.length} account(s).`,
         };
       } catch {
         return {ok: false, message: 'Could not reach server to sync members.', addedMembers: 0};
       }
     },
-    [activeAdminAuth, db.members, db.accounts, db.adminNotifications, pushPrivateStateToServer]
+    [activeAdminAuth, db.members, db.accounts, db.adminNotifications, db.primaryAdminEmail, pushPrivateStateToServer]
   );
 
   const syncPrivateStateNowRef = useRef(syncPrivateStateNow);
@@ -1435,6 +1644,50 @@ export function useBumsaStore() {
       }
     });
   }, []);
+
+  // Automatically flush any queued offline student registrations whenever online or returning to the app
+  useEffect(() => {
+    void flushPendingOutbox();
+    const handleOnline = () => void flushPendingOutbox();
+    const handleVis = () => {
+      if (document.visibilityState === 'visible') void flushPendingOutbox();
+    };
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVis);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVis);
+    };
+  }, []);
+
+  // Auto-reconcile any existing signed-in student account into BOTH server DB & Firestore once per device
+  useEffect(() => {
+    if (!currentUser || currentUser.isPrimaryAdmin) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    const flagKey = `${ACCOUNT_RECONCILED_PREFIX}${currentUser.id}`;
+    try {
+      if (localStorage.getItem(flagKey) === '1') return;
+      localStorage.setItem(flagKey, '1');
+    } catch {
+      // Proceed even if storage flag fails
+    }
+    const linked = memberFromAccount(currentUser);
+    enqueuePendingOutbox({
+      id: currentUser.id,
+      kind: 'account',
+      payload: currentUser,
+      serverSynced: false,
+      cloudSynced: false,
+    });
+    enqueuePendingOutbox({
+      id: linked.id,
+      kind: 'member',
+      payload: linked,
+      serverSynced: false,
+      cloudSynced: false,
+    });
+    void flushPendingOutbox();
+  }, [currentUser]);
 
   // Automatically log one daily app visit per visitor (and one if a guest signs into a student account).
   useEffect(() => {
@@ -1543,28 +1796,36 @@ export function useBumsaStore() {
     setCloudBusy(true);
     setCloudError('');
     let uploaded = 0;
+    let failed = 0;
+    let firstError = '';
     try {
       for (const m of db.members) {
-        try {
-          const r = await saveMemberRegistrationToCloud(m, {allowNonPending: true});
-          if (r.ok) uploaded += 1;
-        } catch {
-          // Skip invalid record while continuing backup
+        const r = await saveMemberRegistrationToCloud(m, {allowNonPending: true});
+        if (r.ok) {
+          uploaded += 1;
+        } else {
+          failed += 1;
+          if (!firstError && r.error) firstError = r.error;
         }
       }
       for (const acc of db.accounts) {
         if (acc.isPrimaryAdmin) continue;
-        try {
-          const r = await saveStudentAccountToCloud(acc);
-          if (r.ok) uploaded += 1;
-        } catch {
-          // Skip invalid record while continuing backup
+        const r = await saveStudentAccountToCloud(acc);
+        if (r.ok) {
+          uploaded += 1;
+        } else {
+          failed += 1;
+          if (!firstError && r.error) firstError = r.error;
         }
       }
       setCloudBusy(false);
-      const message = `Backed up ${uploaded} student record(s) to Firebase Firestore cloud.`;
+      const message =
+        failed > 0
+          ? `Backed up ${uploaded} record(s) to Firebase Cloud (${failed} skipped: ${firstError}).`
+          : `Backed up ${uploaded} student record(s) to Firebase Firestore cloud.`;
       setCloudLastSyncLabel(message);
-      return {ok: true, message};
+      if (failed > 0 && firstError) setCloudError(firstError);
+      return {ok: failed === 0 || uploaded > 0, message};
     } catch {
       setCloudBusy(false);
       return {ok: false, message: 'Cloud backup encountered an error.'};
@@ -1616,8 +1877,13 @@ export function useBumsaStore() {
             seenKeys.add(key);
             merged.push(lm);
           }
-          if (JSON.stringify(merged) === JSON.stringify(prev.members)) return prev;
-          return {...prev, members: merged};
+          const reconciledMembers = ensureAccountsRepresentedInMembers(
+            merged,
+            prev.accounts,
+            prev.primaryAdminEmail
+          );
+          if (JSON.stringify(reconciledMembers) === JSON.stringify(prev.members)) return prev;
+          return {...prev, members: reconciledMembers};
         });
       },
       onAccounts: (cloudAccounts) => {
@@ -1656,8 +1922,15 @@ export function useBumsaStore() {
             seenEmails.add(emailKey);
             merged.push(la);
           }
-          if (JSON.stringify(merged) === JSON.stringify(prev.accounts)) return prev;
-          return {...prev, accounts: merged};
+          const reconciledMembers = ensureAccountsRepresentedInMembers(
+            prev.members,
+            merged,
+            prev.primaryAdminEmail
+          );
+          const accountsChanged = JSON.stringify(merged) !== JSON.stringify(prev.accounts);
+          const membersChanged = JSON.stringify(reconciledMembers) !== JSON.stringify(prev.members);
+          if (!accountsChanged && !membersChanged) return prev;
+          return {...prev, accounts: merged, members: reconciledMembers};
         });
       },
       onNotifications: (cloudNotifs) => {
@@ -1696,10 +1969,14 @@ export function useBumsaStore() {
       },
     });
 
+    if (activeAdminAuth) {
+      void syncPrivateStateNowRef.current(activeAdminAuth);
+    }
+
     return () => {
       unsubscribe();
     };
-  }, [isAdminAuthenticated, adminSession?.isPrimaryAdmin, isCloudAdminVerified]);
+  }, [isAdminAuthenticated, adminSession?.isPrimaryAdmin, isCloudAdminVerified, activeAdminAuth]);
 
   // Automatically pull server-stored registrations when Grand Admin unlocks,
   // every 15 seconds while unlocked, when back online, or when tab regains focus.
@@ -2325,30 +2602,33 @@ export function useBumsaStore() {
       });
       setSession((prev) => ({...prev, currentUserId: newAcc.id}));
 
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        void saveStudentAccountToCloud(newAcc).catch(() => {});
-        void saveMemberRegistrationToCloud(linkedMember).catch(() => {});
-        void saveAdminNotificationToCloud(adminNotif).catch(() => {});
-
-        const postAccount = (attempt: number) => {
-          void fetch('/api/registrations/account', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(newAcc),
-          })
-            .then((res) => {
-              if (!res.ok && res.status >= 500 && attempt < 1) {
-                window.setTimeout(() => postAccount(attempt + 1), 2000);
-              }
-            })
-            .catch(() => {
-              if (attempt < 1) {
-                window.setTimeout(() => postAccount(attempt + 1), 2000);
-              }
-            });
-        };
-        postAccount(0);
+      enqueuePendingOutbox({
+        id: newAcc.id,
+        kind: 'account',
+        payload: newAcc,
+        serverSynced: false,
+        cloudSynced: false,
+      });
+      enqueuePendingOutbox({
+        id: linkedMember.id,
+        kind: 'member',
+        payload: linkedMember,
+        serverSynced: false,
+        cloudSynced: false,
+      });
+      enqueuePendingOutbox({
+        id: adminNotif.id,
+        kind: 'notif',
+        payload: adminNotif,
+        serverSynced: true,
+        cloudSynced: false,
+      });
+      try {
+        localStorage.setItem(`${ACCOUNT_RECONCILED_PREFIX}${newAcc.id}`, '1');
+      } catch {
+        // Ignore storage error
       }
+      void flushPendingOutbox();
 
       return {ok: true, welcomeEmail};
     },
@@ -3155,33 +3435,27 @@ export function useBumsaStore() {
         };
       });
 
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        void saveMemberRegistrationToCloud(newMember).catch(() => {});
-        void saveAdminNotificationToCloud(adminNotif).catch(() => {});
-
-        const postMember = (attempt: number) => {
-          void fetch('/api/registrations/member', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify(newMember),
-          })
-            .then((res) => {
-              if (!res.ok && res.status >= 500 && attempt < 1) {
-                window.setTimeout(() => postMember(attempt + 1), 2000);
-              }
-            })
-            .catch(() => {
-              if (attempt < 1) {
-                window.setTimeout(() => postMember(attempt + 1), 2000);
-              }
-            });
-        };
-        postMember(0);
-      }
+      const canSetNonPending = isAdminAuthenticated && Boolean(adminSession?.isPrimaryAdmin);
+      enqueuePendingOutbox({
+        id: newMember.id,
+        kind: 'member',
+        payload: newMember,
+        serverSynced: false,
+        cloudSynced: false,
+        allowNonPending: canSetNonPending,
+      });
+      enqueuePendingOutbox({
+        id: adminNotif.id,
+        kind: 'notif',
+        payload: adminNotif,
+        serverSynced: true,
+        cloudSynced: false,
+      });
+      void flushPendingOutbox();
 
       return {ok: true, member: newMember, welcomeEmail};
     },
-    [db.members, currentUser, appendLog]
+    [db.members, currentUser, appendLog, isAdminAuthenticated, adminSession?.isPrimaryAdmin]
   );
 
   const updateMemberStatus = useCallback(

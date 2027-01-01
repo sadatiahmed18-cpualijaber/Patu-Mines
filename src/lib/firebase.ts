@@ -13,6 +13,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   getFirestore,
   initializeFirestore,
   limit,
@@ -239,27 +240,33 @@ export async function signOutFirebaseAdmin(): Promise<void> {
 
 function buildMemberPayload(member: Member, forcePending: boolean) {
   const id = sanitizeId(member.id, 'mem');
-  const email = clampStr(member.email.toLowerCase(), 160);
+  const email = clampStr((member.email || '').toLowerCase(), 160);
   if (!EMAIL_REGEX.test(email)) {
     throw new Error('Invalid student email address.');
   }
   const safePhoto = sanitizeSafePhotoUrl(member.photoDataUrl);
+  const rawName = clampStr(member.fullName, 120, 'Student');
+  const rawReg = clampStr((member.regNumber || '').toUpperCase(), 40, 'PENDING');
+  const rawPhone = clampStr(member.phone || 'Not provided', 30, 'Not provided');
+  const rawFaculty = clampStr(member.faculty || 'Busitema University', 120, 'Busitema University');
+  const rawProgram = clampStr(member.program || 'Undergraduate', 120, 'Undergraduate');
   const payload: Record<string, unknown> = {
     id,
-    fullName: clampStr(member.fullName, 120, 'Student'),
-    regNumber: clampStr(member.regNumber.toUpperCase(), 40, 'PENDING'),
+    fullName: rawName.length >= 2 ? rawName : 'Student',
+    regNumber: rawReg.length >= 3 ? rawReg : 'PENDING',
     email,
-    phone: clampStr(member.phone || '0000000000', 30, '0000000000'),
+    phone: rawPhone.length >= 6 ? rawPhone : 'Not provided',
     gender: member.gender === 'Sister' ? 'Sister' : 'Brother',
-    faculty: clampStr(member.faculty || 'Busitema University', 120, 'Busitema University'),
-    program: clampStr(member.program || 'Undergraduate', 120, 'Undergraduate'),
-    yearOfStudy: clampStr(member.yearOfStudy || 'Year 1', 60, 'Year 1'),
-    residence: clampStr(
-      member.residence || member.hostel || member.placeOfResidence || 'Nagongera Campus',
-      160,
-      'Nagongera Campus'
-    ),
-    committee: clampStr(member.committee || 'General Membership', 100, 'General Membership'),
+    faculty: rawFaculty.length >= 2 ? rawFaculty : 'Busitema University',
+    program: rawProgram.length >= 2 ? rawProgram : 'Undergraduate',
+    yearOfStudy: clampStr(member.yearOfStudy || 'Year 1', 60, 'Year 1') || 'Year 1',
+    residence:
+      clampStr(
+        member.residence || member.hostel || member.placeOfResidence || 'Nagongera Campus',
+        160,
+        'Nagongera Campus'
+      ) || 'Nagongera Campus',
+    committee: clampStr(member.committee || 'General Membership', 100, 'General Membership') || 'General Membership',
     status: forcePending
       ? 'Pending'
       : member.status === 'Active' || member.status === 'Alumni'
@@ -280,29 +287,36 @@ function buildMemberPayload(member: Member, forcePending: boolean) {
   return { id, payload };
 }
 
-function buildAccountPayload(account: StudentAccount) {
+function buildAccountPayload(account: StudentAccount, isVerifiedAdmin: boolean) {
   const id = sanitizeId(account.id, 'acc');
-  const email = clampStr(account.email.toLowerCase(), 160);
+  const email = clampStr((account.email || '').toLowerCase(), 160);
   if (!EMAIL_REGEX.test(email)) {
     throw new Error('Invalid student email address.');
   }
   const safePhoto = sanitizeSafePhotoUrl(account.photoDataUrl);
+  const rawName = clampStr(account.fullName, 120, 'Student');
+  const rawReg = clampStr((account.regNumber || '').toUpperCase(), 40, 'PENDING');
+  const rawPhone = clampStr(account.phone || 'Not provided', 30, 'Not provided');
+  const rawFaculty = clampStr(account.faculty || 'Busitema University', 120, 'Busitema University');
+  const rawProgram = clampStr(account.program || 'Undergraduate', 120, 'Undergraduate');
+  // Firestore rules allow unauthenticated student_accounts creates only with Active or Pending status
+  const resolvedStatus =
+    account.membershipStatus === 'Alumni' && isVerifiedAdmin
+      ? 'Alumni'
+      : account.membershipStatus === 'Pending'
+        ? 'Pending'
+        : 'Active';
   const payload: Record<string, unknown> = {
     id,
-    fullName: clampStr(account.fullName, 120, 'Student'),
-    regNumber: clampStr(account.regNumber.toUpperCase(), 40, 'PENDING'),
+    fullName: rawName.length >= 2 ? rawName : 'Student',
+    regNumber: rawReg.length >= 3 ? rawReg : 'PENDING',
     email,
-    phone: clampStr(account.phone || '0000000000', 30, '0000000000'),
+    phone: rawPhone.length >= 6 ? rawPhone : 'Not provided',
     role: 'student',
-    faculty: clampStr(account.faculty || 'Busitema University', 120, 'Busitema University'),
-    program: clampStr(account.program || 'Undergraduate', 120, 'Undergraduate'),
-    yearOfStudy: clampStr(account.yearOfStudy || 'Year 1', 60, 'Year 1'),
-    membershipStatus:
-      account.membershipStatus === 'Alumni'
-        ? 'Alumni'
-        : account.membershipStatus === 'Pending'
-          ? 'Pending'
-          : 'Active',
+    faculty: rawFaculty.length >= 2 ? rawFaculty : 'Busitema University',
+    program: rawProgram.length >= 2 ? rawProgram : 'Undergraduate',
+    yearOfStudy: clampStr(account.yearOfStudy || 'Year 1', 60, 'Year 1') || 'Year 1',
+    membershipStatus: resolvedStatus,
     joinedAt: clampStr(account.createdAt || new Date().toISOString().slice(0, 10), 30),
     createdAt: serverTimestamp(),
   };
@@ -327,16 +341,12 @@ export async function saveMemberRegistrationToCloud(
     const canSetStatus =
       Boolean(options?.allowNonPending) && isVerifiedGrandAdminUser(auth.currentUser);
     const { id, payload } = buildMemberPayload(member, !canSetStatus);
-    if (payload.fullName && String(payload.fullName).length < 2) {
-      return { ok: false, error: 'Student full name is too short.' };
-    }
-    if (payload.phone && String(payload.phone).length < 6) {
-      payload.phone = 'Not provided';
-    }
     await setDoc(doc(db, path, id), payload);
     return { ok: true };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('saveMemberRegistrationToCloud failed:', msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -345,17 +355,14 @@ export async function saveStudentAccountToCloud(
 ): Promise<{ ok: boolean; error?: string }> {
   const path = 'student_accounts';
   try {
-    const { id, payload } = buildAccountPayload(account);
-    if (payload.fullName && String(payload.fullName).length < 2) {
-      return { ok: false, error: 'Student full name is too short.' };
-    }
-    if (payload.phone && String(payload.phone).length < 6) {
-      payload.phone = 'Not provided';
-    }
+    const isVerifiedAdmin = isVerifiedGrandAdminUser(auth.currentUser);
+    const { id, payload } = buildAccountPayload(account, isVerifiedAdmin);
     await setDoc(doc(db, path, id), payload);
     return { ok: true };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('saveStudentAccountToCloud failed:', msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -365,15 +372,17 @@ export async function saveAdminNotificationToCloud(
   const path = 'admin_notifications';
   try {
     const id = sanitizeId(notif.id, 'notif');
-    const email = clampStr(notif.email.toLowerCase(), 160);
+    const email = clampStr((notif.email || '').toLowerCase(), 160);
     if (!EMAIL_REGEX.test(email)) return { ok: false, error: 'Invalid email.' };
+    const rawName = clampStr(notif.studentName, 120, 'Student');
+    const rawReg = clampStr((notif.regNumber || '').toUpperCase(), 40, 'PENDING');
     const payload = {
       id,
       type: notif.type === 'account_created' ? 'account_created' : 'member_registration',
-      studentName: clampStr(notif.studentName, 120, 'Student'),
-      regNumber: clampStr(notif.regNumber.toUpperCase(), 40, 'PENDING'),
+      studentName: rawName.length >= 2 ? rawName : 'Student',
+      regNumber: rawReg.length >= 3 ? rawReg : 'PENDING',
       email,
-      program: clampStr(notif.program || 'BUMSA Student', 160, 'BUMSA Student'),
+      program: clampStr(notif.program || 'BUMSA Student', 160, 'BUMSA Student') || 'BUMSA Student',
       createdAtLabel: clampStr(notif.createdAt || new Date().toISOString().slice(0, 16), 40),
       read: false,
       createdAt: serverTimestamp(),
@@ -381,7 +390,9 @@ export async function saveAdminNotificationToCloud(
     await setDoc(doc(db, path, id), payload);
     return { ok: true };
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('saveAdminNotificationToCloud failed:', msg);
+    return { ok: false, error: msg };
   }
 }
 
@@ -536,17 +547,17 @@ export function subscribeCloudRegistrationsForAdmin(callbacks: {
   const membersQuery = query(
     collection(db, 'member_registrations'),
     orderBy('createdAt', 'desc'),
-    limit(200)
+    limit(500)
   );
   const accountsQuery = query(
     collection(db, 'student_accounts'),
     orderBy('createdAt', 'desc'),
-    limit(200)
+    limit(500)
   );
   const notifsQuery = query(
     collection(db, 'admin_notifications'),
     orderBy('createdAt', 'desc'),
-    limit(200)
+    limit(500)
   );
 
   const unsubMembers = onSnapshot(
@@ -735,4 +746,123 @@ export function subscribeCloudRegistrationsForAdmin(callbacks: {
     unsubNotifs();
     if (unsubAccessLogs) unsubAccessLogs();
   };
+}
+
+export async function fetchCloudRegistrationsOnce(): Promise<{
+  ok: boolean;
+  members: Member[];
+  accounts: StudentAccount[];
+  notifications: AdminNotification[];
+  error?: string;
+}> {
+  if (!isVerifiedGrandAdminUser(auth.currentUser)) {
+    return {
+      ok: false,
+      members: [],
+      accounts: [],
+      notifications: [],
+      error: 'Connect Google Cloud as Grand Admin first.',
+    };
+  }
+  try {
+    const [memSnap, accSnap, notifSnap] = await Promise.all([
+      getDocs(query(collection(db, 'member_registrations'), orderBy('createdAt', 'desc'), limit(500))),
+      getDocs(query(collection(db, 'student_accounts'), orderBy('createdAt', 'desc'), limit(500))),
+      getDocs(query(collection(db, 'admin_notifications'), orderBy('createdAt', 'desc'), limit(500))),
+    ]);
+
+    const members: Member[] = memSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: String(data.id || d.id),
+        fullName: String(data.fullName || 'Student'),
+        regNumber: String(data.regNumber || ''),
+        email: String(data.email || ''),
+        phone: String(data.phone || ''),
+        gender: data.gender === 'Sister' ? 'Sister' : 'Brother',
+        faculty: String(data.faculty || ''),
+        program: String(data.program || ''),
+        yearOfStudy: String(data.yearOfStudy || ''),
+        yearOfEntry: typeof data.yearOfEntry === 'string' ? data.yearOfEntry : undefined,
+        residence: String(data.residence || 'Nagongera Campus'),
+        hostel: typeof data.hostel === 'string' ? data.hostel : undefined,
+        placeOfResidence:
+          typeof data.placeOfResidence === 'string' ? data.placeOfResidence : undefined,
+        nextOfKin: typeof data.nextOfKin === 'string' ? data.nextOfKin : undefined,
+        committee: String(data.committee || 'General Membership'),
+        graduationDate:
+          typeof data.graduationDate === 'string' ? data.graduationDate : undefined,
+        status:
+          data.status === 'Active' || data.status === 'Alumni' ? data.status : 'Pending',
+        joinedAt: formatCloudTimestamp(
+          data.createdAt,
+          String(data.joinedAt || new Date().toISOString().slice(0, 10))
+        ),
+        photoDataUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+        notes: typeof data.notes === 'string' ? data.notes : undefined,
+      };
+    });
+
+    const accounts: StudentAccount[] = accSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: String(data.id || d.id),
+        fullName: String(data.fullName || 'Student'),
+        regNumber: String(data.regNumber || ''),
+        email: String(data.email || ''),
+        password: '',
+        role: 'student',
+        isPrimaryAdmin: false,
+        photoDataUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+        faculty: String(data.faculty || ''),
+        program: String(data.program || ''),
+        gender: data.gender === 'Sister' ? 'Sister' : 'Brother',
+        yearOfStudy: String(data.yearOfStudy || ''),
+        yearOfEntry: typeof data.yearOfEntry === 'string' ? data.yearOfEntry : undefined,
+        hostel: typeof data.hostel === 'string' ? data.hostel : undefined,
+        placeOfResidence:
+          typeof data.placeOfResidence === 'string' ? data.placeOfResidence : undefined,
+        nextOfKin: typeof data.nextOfKin === 'string' ? data.nextOfKin : undefined,
+        graduationDate:
+          typeof data.graduationDate === 'string' ? data.graduationDate : undefined,
+        membershipStatus:
+          data.membershipStatus === 'Alumni'
+            ? 'Alumni'
+            : data.membershipStatus === 'Pending'
+              ? 'Pending'
+              : 'Active',
+        profileEditCount: 0,
+        phone: String(data.phone || ''),
+        savedSurahs: [1],
+        savedReminders: [],
+        revisedSurahs: {},
+        createdAt: formatCloudTimestamp(
+          data.createdAt,
+          String(data.joinedAt || new Date().toISOString().slice(0, 10))
+        ),
+      };
+    });
+
+    const notifications: AdminNotification[] = notifSnap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: String(data.id || d.id),
+        type: data.type === 'account_created' ? 'account_created' : 'member_registration',
+        studentName: String(data.studentName || 'Student'),
+        regNumber: String(data.regNumber || ''),
+        email: String(data.email || ''),
+        program: String(data.program || ''),
+        createdAt: String(
+          data.createdAtLabel ||
+            formatCloudTimestamp(data.createdAt, new Date().toISOString().slice(0, 16))
+        ),
+        read: Boolean(data.read),
+      };
+    });
+
+    return { ok: true, members, accounts, notifications };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return { ok: false, members: [], accounts: [], notifications: [], error: msg };
+  }
 }

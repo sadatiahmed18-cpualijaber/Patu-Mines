@@ -1262,7 +1262,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 ? `Student Alerts (${unreadNotifs.length})`
                 : `Student Alerts (${db.adminNotifications.length})`,
             ],
-            ['members', `Members DB (${db.members.length})`],
+            ['members', `Members DB (${unifiedStudents.length})`],
             ['dailyaccess', `Daily Access (${todayAccessLogs.length})`],
             ['donations', `Donations DB (${db.donations.length})`],
             ['livefeed', `Live Feed & WhatsApp (${db.liveFeed.length})`],
@@ -2489,10 +2489,98 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           </div>
 
+          {cloudSyncState && (
+            <div
+              className={`rounded-xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                cloudSyncState.status === 'connected'
+                  ? 'bg-emerald-50/80 dark:bg-emerald-950/35 border-emerald-200 dark:border-emerald-800/70'
+                  : 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/70'
+              }`}
+            >
+              <div className="space-y-0.5 text-xs">
+                <p
+                  className={`font-semibold ${
+                    cloudSyncState.status === 'connected'
+                      ? 'text-[#14532D] dark:text-emerald-300'
+                      : 'text-sky-900 dark:text-sky-200'
+                  }`}
+                >
+                  {cloudSyncState.status === 'connected'
+                    ? `Firebase Cloud Connected (${cloudSyncState.email})`
+                    : cloudSyncState.status === 'wrong_account'
+                      ? `Wrong Google Account (${cloudSyncState.email}) — sign in with ${db.primaryAdminEmail}`
+                      : cloudSyncState.status === 'offline'
+                        ? 'Offline — showing saved local student records'
+                        : 'Connect Google Cloud to pull every registered student from all phones'}
+                </p>
+                <p className="text-stone-600 dark:text-zinc-300">
+                  {cloudSyncState.status === 'connected'
+                    ? `${cloudSyncState.counts.members} cloud member form(s) · ${cloudSyncState.counts.accounts} cloud account(s)${cloudSyncState.lastSyncLabel ? ` · ${cloudSyncState.lastSyncLabel}` : ''}`
+                    : `Total unified records shown: ${unifiedStudents.length}. Sign in with ${db.primaryAdminEmail} to stream every account and member registration live.`}
+                </p>
+                {cloudSyncState.error && (
+                  <p className="text-red-700 dark:text-red-300 font-medium pt-0.5">
+                    {cloudSyncState.error}
+                  </p>
+                )}
+              </div>
+              {cloudSyncState.status !== 'connected' && onConnectCloudSync && (
+                <button
+                  type="button"
+                  disabled={cloudSyncState.busy || cloudSyncState.status === 'offline'}
+                  onClick={() => {
+                    void onConnectCloudSync().then((res) => {
+                      if (res.ok && !res.error) {
+                        setMemberActionFeedback('Connected to Firebase Cloud! Loading all registrations...');
+                      }
+                    });
+                  }}
+                  className="px-4 py-2 rounded-lg bg-[#14532D] hover:bg-[#0F4022] text-white text-xs font-semibold disabled:opacity-60 shrink-0"
+                >
+                  {cloudSyncState.busy
+                    ? 'Connecting...'
+                    : cloudSyncState.status === 'wrong_account'
+                      ? 'Switch Google Account'
+                      : 'Connect Google Cloud'}
+                </button>
+              )}
+            </div>
+          )}
+
           {memberActionFeedback && (
             <p className="text-xs font-medium text-[#14532D] dark:text-emerald-400">
               {memberActionFeedback}
             </p>
+          )}
+
+          {unifiedStudents.filter((s) => !s.memberId && !s.isPrimaryAdmin).length > 0 && (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/70 dark:bg-amber-950/25 p-3.5 space-y-2">
+              <p className="text-xs font-semibold text-amber-900 dark:text-amber-200">
+                Portal Accounts Without Member Form ({unifiedStudents.filter((s) => !s.memberId && !s.isPrimaryAdmin).length})
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {unifiedStudents
+                  .filter((s) => !s.memberId && !s.isPrimaryAdmin)
+                  .map((student) => (
+                    <div
+                      key={student.key}
+                      className="rounded-lg bg-white/80 dark:bg-zinc-900/70 border border-amber-200/80 dark:border-amber-900/50 p-2.5 text-xs flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-stone-950 dark:text-white truncate">
+                          {student.fullName}
+                        </p>
+                        <p className="text-[11px] font-mono-tabular text-stone-600 dark:text-zinc-400 truncate">
+                          {student.regNumber} · {student.email}
+                        </p>
+                      </div>
+                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-emerald-100 text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300 shrink-0">
+                        Account
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
           )}
 
           {showAdminRegForm && adminSession.isPrimaryAdmin && onRegisterMember && (
@@ -2810,9 +2898,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             </div>
                           )}
                           <div className="min-w-0">
-                            <p className="font-semibold text-stone-900 dark:text-white">
-                              {m.fullName}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-semibold text-stone-900 dark:text-white">
+                                {m.fullName}
+                              </p>
+                              {db.accounts.some(
+                                (acc) =>
+                                  acc.email.trim().toLowerCase() === memberEmailLower ||
+                                  acc.regNumber.trim().toUpperCase() ===
+                                    m.regNumber.trim().toUpperCase()
+                              ) && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-100 text-[#14532D] dark:bg-emerald-950 dark:text-emerald-300">
+                                  Has Account
+                                </span>
+                              )}
+                            </div>
                             <p className="text-xs text-stone-500 dark:text-zinc-400">
                               {m.program} · {m.yearOfStudy}
                             </p>

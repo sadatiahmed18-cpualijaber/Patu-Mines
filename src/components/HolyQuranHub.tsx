@@ -629,6 +629,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
   const [totalCachedFiles, setTotalCachedFiles] = useState<number>(0);
   const [playingOfflineBlob, setPlayingOfflineBlob] = useState<boolean>(false);
   const [savingSurah, setSavingSurah] = useState<boolean>(false);
+  const [savingSurahNum, setSavingSurahNum] = useState<number | null>(null);
   const [reciterPackProgress, setReciterPackProgress] = useState<{
     done: number;
     total: number;
@@ -1081,6 +1082,50 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
     );
   };
 
+  const handleQuickDownloadSurah = async (surahNum: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const surahMeta = SURAH_CATALOG.find((s) => s.number === surahNum);
+    const alreadyCached = cachedSurahsForReciter.includes(surahNum);
+    setShowOfflinePanel(true);
+    if (alreadyCached) {
+      await removeSurahFromOfflineCache(selectedReciterId, surahNum);
+      await refreshCacheStats(selectedReciterId, selectedSurahNum);
+      setOfflineStatusMsg(
+        `Removed offline copy of ${surahMeta?.nameEnglish ?? `Surah ${surahNum}`} (${selectedReciter.name}).`
+      );
+      return;
+    }
+    if (!isOnline) {
+      setOfflineStatusMsg('Connect to the internet once to download this Surah for offline listening.');
+      return;
+    }
+    setSavingSurahNum(surahNum);
+    setOfflineStatusMsg(
+      `Downloading ${surahMeta?.nameEnglish ?? `Surah ${surahNum}`} (${selectedReciter.name}) for offline listening...`
+    );
+    const partTotal = selectedReciter.isLugandaTafsir ? getLugandaNkataPartCount(surahNum) : 1;
+    const partUrls: string[] = [];
+    for (let p = 1; p <= partTotal; p++) {
+      partUrls.push(getSurahAudioUrl(selectedReciterId, surahNum, p));
+    }
+    const [audioResults] = await Promise.all([
+      Promise.all(partUrls.map((url) => fetchAndCacheAudioUrl(url))),
+      fetchSurahAyahs(surahNum),
+    ]);
+    const savedParts = audioResults.filter(Boolean).length;
+    await refreshCacheStats(selectedReciterId, selectedSurahNum);
+    setSavingSurahNum(null);
+    setOfflineStatusMsg(
+      savedParts === partTotal
+        ? partTotal > 1
+          ? `Downloaded all ${partTotal} parts of ${surahMeta?.nameEnglish ?? `Surah ${surahNum}`} for offline listening.`
+          : `Downloaded ${surahMeta?.nameEnglish ?? `Surah ${surahNum}`} for offline listening.`
+        : savedParts > 0
+          ? `Downloaded ${savedParts}/${partTotal} parts of ${surahMeta?.nameEnglish ?? `Surah ${surahNum}`}.`
+          : `Could not download ${surahMeta?.nameEnglish ?? `Surah ${surahNum}`} right now.`
+    );
+  };
+
   const handleDownloadFullReciterOffline = async () => {
     abortFullReciterRef.current = false;
     setReciterPackProgress({done: cachedSurahsForReciter.length, total: 114});
@@ -1454,6 +1499,19 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
               className="w-full min-h-[54px] px-5 rounded-md border border-white/85 bg-black/25 hover:bg-white/15 active:bg-white/20 text-white text-sm font-semibold tracking-[0.14em] uppercase transition-colors backdrop-blur-[2px]"
             >
               Salah Times
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuranHome(false);
+                setShowOfflinePanel(true);
+                setMobilePane('list');
+              }}
+              className="w-full min-h-[54px] px-5 rounded-md border border-[#DFBD7C]/85 bg-[#C8A464]/20 hover:bg-[#C8A464]/30 active:bg-[#C8A464]/35 text-[#F6E3B8] text-sm font-semibold tracking-[0.12em] uppercase transition-colors backdrop-blur-[2px] inline-flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Download for Offline</span>
             </button>
 
             <button
@@ -1917,10 +1975,36 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-arabic text-xl sm:text-2xl text-stone-900 dark:text-zinc-100 leading-none">
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="font-arabic text-xl sm:text-2xl text-stone-900 dark:text-zinc-100 leading-none mr-1">
                           {surah.nameArabic}
                         </span>
+                        <button
+                          type="button"
+                          disabled={savingSurahNum === surah.number}
+                          onClick={(e) => void handleQuickDownloadSurah(surah.number, e)}
+                          aria-label={
+                            cachedOffline
+                              ? `${surah.nameEnglish} saved offline (tap to remove)`
+                              : `Download ${surah.nameEnglish} for offline listening`
+                          }
+                          title={
+                            cachedOffline
+                              ? 'Saved offline (tap to remove)'
+                              : 'Download for offline listening'
+                          }
+                          className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors disabled:opacity-50 ${
+                            cachedOffline
+                              ? 'bg-emerald-100 dark:bg-emerald-950/70 text-[#14532D] dark:text-emerald-300'
+                              : 'text-stone-500 dark:text-zinc-400 hover:bg-[#C8A464]/15 hover:text-[#8E6B28] dark:hover:text-[#DFBD7C]'
+                          }`}
+                        >
+                          {cachedOffline ? (
+                            <Check className="w-4 h-4" />
+                          ) : (
+                            <Download className="w-4 h-4" />
+                          )}
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => handleQuickPlaySurahFromList(surah.number, e)}
@@ -1934,7 +2018,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                               ? `Pause ${surah.nameEnglish}`
                               : `Play ${surah.nameEnglish}`
                           }
-                          className={`w-10 h-10 rounded-full inline-flex items-center justify-center transition-colors ${
+                          className={`w-9 h-9 rounded-full inline-flex items-center justify-center transition-colors ${
                             playingThis
                               ? 'bg-[#C8A464] text-[#1A1610]'
                               : 'text-stone-500 dark:text-zinc-400 hover:bg-[#C8A464]/15 hover:text-[#8E6B28] dark:hover:text-[#DFBD7C]'
@@ -2055,6 +2139,40 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                 >
                   {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                   {isPlaying ? 'Pause' : 'Listen'}
+                </button>
+                <button
+                  type="button"
+                  disabled={savingSurah || (!isCurrentSurahCached && !isOnline)}
+                  onClick={() => {
+                    if (isCurrentSurahCached) {
+                      void handleRemoveSurahOffline();
+                    } else {
+                      void handleSaveCurrentSurahOffline();
+                    }
+                  }}
+                  title={
+                    isCurrentSurahCached
+                      ? `Saved offline for ${selectedReciter.name} (tap to remove)`
+                      : `Download ${selectedSurah.nameEnglish} to listen offline`
+                  }
+                  className={`px-2.5 py-2 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap disabled:opacity-50 ${
+                    isCurrentSurahCached
+                      ? 'border-emerald-400/70 bg-emerald-950/60 text-emerald-300'
+                      : 'border-white/25 text-white hover:bg-white/10'
+                  }`}
+                >
+                  {isCurrentSurahCached ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {savingSurah
+                      ? 'Downloading...'
+                      : isCurrentSurahCached
+                        ? 'Offline Ready'
+                        : 'Download'}
+                  </span>
                 </button>
                 <button
                   type="button"

@@ -1870,6 +1870,11 @@ async function startServer() {
       (m) => String(m.regNumber ?? '').trim().toUpperCase() === regNumber
     );
     if (existingDup) {
+      if (body?.syncRetry === true) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ok: true, alreadyExists: true});
+        return;
+      }
       res.status(409).json({
         ok: false,
         error: 'This student registration number is already registered.',
@@ -1981,6 +1986,51 @@ async function startServer() {
         String(a.regNumber ?? '').trim().toUpperCase() === regNumber
     );
     if (dupAcc) {
+      if (body?.syncRetry === true) {
+        const hasMemberAlready = stateEnvelope.privateData.members.some(
+          (m) =>
+            String(m.regNumber ?? '').trim().toUpperCase() === regNumber ||
+            String(m.email ?? '').trim().toLowerCase() === email
+        );
+        if (!hasMemberAlready) {
+          const backfillMember: Record<string, unknown> = {
+            id: `mem-${crypto.randomBytes(8).toString('hex')}`,
+            fullName,
+            regNumber,
+            email,
+            phone,
+            gender: body?.gender === 'Sister' ? 'Sister' : 'Brother',
+            faculty: safeText(body?.faculty, 120) || 'Faculty of Science & Education',
+            program: safeText(body?.program, 140) || 'B.Sc. Education',
+            yearOfStudy: safeText(body?.yearOfStudy, 40) || 'Year 1',
+            yearOfEntry: safeText(body?.yearOfEntry, 10) || undefined,
+            graduationDate: safeText(body?.graduationDate, 20) || undefined,
+            residence:
+              safeText(body?.hostel, 120) ||
+              safeText(body?.placeOfResidence, 160) ||
+              'Nagongera Campus Hostel',
+            hostel: safeText(body?.hostel, 120) || undefined,
+            placeOfResidence: safeText(body?.placeOfResidence, 160) || undefined,
+            nextOfKin: safeText(body?.nextOfKin, 160) || undefined,
+            committee: 'General Membership',
+            photoDataUrl: safePhotoDataUrl(body?.photoDataUrl),
+            status: body?.membershipStatus === 'Alumni' ? 'Alumni' : 'Active',
+            joinedAt: safeText(body?.createdAt, 20) || new Date().toISOString().slice(0, 10),
+          };
+          stateEnvelope = {
+            ...stateEnvelope,
+            privateData: {
+              ...stateEnvelope.privateData,
+              updatedAt: Date.now(),
+              members: [backfillMember, ...stateEnvelope.privateData.members].slice(0, 2000),
+            },
+          };
+          saveEnvelope(stateEnvelope);
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ok: true, alreadyExists: true});
+        return;
+      }
       res.status(409).json({
         ok: false,
         error: 'An account with this email or registration number already exists.',
