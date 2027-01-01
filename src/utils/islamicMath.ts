@@ -208,6 +208,7 @@ const HIJRI_MONTHS = [
 export function getHijriDateParts(date: Date): HijriDateParts {
   try {
     const fmt = new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', {
+      timeZone: 'Africa/Kampala',
       day: 'numeric',
       month: 'numeric',
       year: 'numeric',

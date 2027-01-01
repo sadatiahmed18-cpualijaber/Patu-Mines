@@ -18,6 +18,12 @@ import {
 } from 'lucide-react';
 import {BUMSA_LOGO_IMAGE, HERO_MOSQUE_IMAGE} from '../data/seedData';
 import {getTodayQuranReminder, getTodaySiyarStory} from '../data/dailyQuranAndSiyar';
+import {getTodayNawawiHadith} from '../data/nawawi50Hadiths';
+import {
+  getTodayRamadanBulughHadith,
+  getTodayRamadanQuranReminder,
+  isRamadanMonth,
+} from '../data/ramadanContent';
 import {BumsaDatabaseState} from '../store/useBumsaStore';
 import {NavSection} from '../types/bumsa';
 import {
@@ -37,6 +43,7 @@ import {ConcernedLeadersStrip} from './ConcernedLeadersStrip';
 import {AppUpdateControl, PWAInstallButton, ShareAppButton} from './PWAInstallControls';
 import {QuranReminderPoster} from './QuranReminderPoster';
 import {AnnouncementPoster} from './AnnouncementPoster';
+import {HadithPoster} from './HadithPoster';
 
 interface DashboardOverviewProps {
   db: BumsaDatabaseState;
@@ -136,10 +143,23 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const pinnedAnnouncements = [...db.announcements]
     .sort((a, b) => Number(b.pinned) - Number(a.pinned))
     .slice(0, 3);
-  const latestIbnKathirReminder = [...db.reminders]
-    .filter((r) => r.category === 'Quran' && r.id.startsWith('ibn-kathir-'))
+  const ramadanActive = isRamadanMonth(now);
+  const latestRamadanIbnKathir = [...db.reminders]
+    .filter((r) => r.category === 'Quran' && r.id.startsWith('ibn-kathir-ramadan-'))
     .sort((a, b) => b.date.localeCompare(a.date))[0];
-  const todaysReminder = latestIbnKathirReminder ?? getTodayQuranReminder(now);
+  const latestIbnKathirReminder = [...db.reminders]
+    .filter(
+      (r) =>
+        r.category === 'Quran' &&
+        r.id.startsWith('ibn-kathir-') &&
+        !r.id.startsWith('ibn-kathir-ramadan-')
+    )
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  const todaysReminder = ramadanActive
+    ? latestRamadanIbnKathir ?? getTodayRamadanQuranReminder(now)
+    : latestIbnKathirReminder ?? getTodayQuranReminder(now);
+  const todaysNawawi = getTodayNawawiHadith(now);
+  const todaysRamadanHadith = getTodayRamadanBulughHadith(now);
   const todaysSiyarStory = getTodaySiyarStory(now);
   const latestFeed = db.liveFeed.slice(0, 2);
 
@@ -204,7 +224,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <p className="text-base text-stone-600 dark:text-zinc-300 leading-relaxed max-w-2xl">
               Official campus portal for BUMSA Nagongera. Create your student account with your
               photo ID, explore our 20-page history and official BUMSA Constitution, listen to the
-              Holy Quran online and offline across ten reciters, and join BUMSA WhatsApp groups.
+              Holy Quran online and offline across eleven reciters, and join BUMSA WhatsApp groups.
             </p>
           </div>
 
@@ -568,6 +588,45 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               View all daily posters &amp; stories
               <ArrowRight className="w-4 h-4" />
             </button>
+          </div>
+
+          {/* Daily Hadith Poster: Valid Bulugh al-Maram Fasting Hadiths during Ramadan, Arba'un al-Nawawi (1–50) otherwise */}
+          <div className="space-y-3">
+            {ramadanActive ? (
+              <>
+                <HadithPoster
+                  hadith={todaysRamadanHadith.hadith}
+                  dateLabel={`Ramadan Day ${todaysRamadanHadith.dayOfRamadan} · ${todaysRamadanHadith.dateKey}`}
+                  isDaily
+                  logoSrc={logoSrc}
+                />
+                <button
+                  type="button"
+                  onClick={() => onNavigate('bulugh')}
+                  className="text-sm font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5"
+                >
+                  Open Bulugh al-Maram (Valid Fasting &amp; Fiqh Hadiths)
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            ) : (
+              <>
+                <HadithPoster
+                  hadith={todaysNawawi.hadith}
+                  dateLabel={todaysNawawi.dateKey}
+                  isDaily
+                  logoSrc={logoSrc}
+                />
+                <button
+                  type="button"
+                  onClick={() => onNavigate('nawawi')}
+                  className="text-sm font-semibold text-[#14532D] dark:text-emerald-400 hover:underline inline-flex items-center gap-1.5"
+                >
+                  Open Book of Arba&apos;un al-Nawawi (All 50 Hadiths)
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
 
           {/* Daily Story from Siyar A'lam an-Nubala (Imam adh-Dhahabi) */}

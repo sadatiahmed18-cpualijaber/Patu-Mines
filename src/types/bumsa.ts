@@ -2,6 +2,9 @@ export type NavSection =
   | 'overview'
   | 'about'
   | 'quran'
+  | 'nawawi'
+  | 'umdat'
+  | 'bulugh'
   | 'qibla'
   | 'calendar'
   | 'community'
@@ -356,6 +359,7 @@ export interface QuranReciter {
   arabicName: string;
   style: string;
   country: string;
+  isLugandaTafsir?: boolean;
 }
 
 export type ArabicScriptStyle = 'uthmani' | 'simple' | 'simple-clean';

@@ -29,6 +29,10 @@ import {
   getRecentQuranReminders,
   getRecentSiyarStories,
 } from '../data/dailyQuranAndSiyar';
+import {
+  getTodayRamadanQuranReminder,
+  isRamadanMonth,
+} from '../data/ramadanContent';
 import {getFeedPhotos, getYouTubeEmbedUrl} from '../utils/mediaHelpers';
 import {getSafeWhatsappInviteUrl} from '../utils/whatsappHelpers';
 import {
@@ -85,12 +89,18 @@ export const AnnouncementsAndRemindersView: React.FC<AnnouncementsAndRemindersPr
     .filter((a) => (filter === 'All' ? true : a.category === filter))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
-  // Daily auto-posted Tafsir Ibn Kathir verses (newest first) + admin-added verses + built-in fallback rotation
+  // Daily auto-posted Tafsir Ibn Kathir verse — strictly fasting-only verses during Ramadan
   const dailyQuranFeed: DailyReminder[] = (() => {
+    if (isRamadanMonth(now)) {
+      const ramadanAuto = reminders
+        .filter((r) => r.category === 'Quran' && r.id.startsWith('ibn-kathir-ramadan-'))
+        .sort((a, b) => b.date.localeCompare(a.date));
+      return [ramadanAuto[0] ?? getTodayRamadanQuranReminder(now)];
+    }
     const autoRecent = getRecentQuranReminders(4, now);
     const adminQuranOnly = reminders.filter((r) => r.category === 'Quran');
     const ibnKathirAuto = adminQuranOnly
-      .filter((r) => r.id.startsWith('ibn-kathir-'))
+      .filter((r) => r.id.startsWith('ibn-kathir-') && !r.id.startsWith('ibn-kathir-ramadan-'))
       .sort((a, b) => b.date.localeCompare(a.date));
     const manualQuranOnly = adminQuranOnly.filter((r) => !r.id.startsWith('ibn-kathir-'));
     const seen = new Set<string>();

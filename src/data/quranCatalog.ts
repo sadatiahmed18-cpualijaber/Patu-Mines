@@ -1,4 +1,9 @@
 import {ArabicScriptStyle, AyahItem, QuranReciter, SurahMeta} from '../types/bumsa';
+import {
+  getLugandaNkataAudioUrl,
+  getLugandaNkataPartCount,
+  LUGANDA_NKATA_RECITER_ID,
+} from './lugandaNkataAudio';
 
 export const ARABIC_SCRIPT_OPTIONS: ReadonlyArray<{
   id: ArabicScriptStyle;
@@ -57,6 +62,16 @@ export function getBismillahForScript(script: ArabicScriptStyle): string {
 }
 
 export const QURAN_RECITERS: QuranReciter[] = [
+  {
+    id: LUGANDA_NKATA_RECITER_ID,
+    everyAyahFolder: 'Abdurrahmaan_As-Sudais_192kbps',
+    quranicAudioFolder: 'luganda-nkata-sudais',
+    name: 'Sheikh Ismail Nkata (Luganda · Sh. As-Sudais)',
+    arabicName: 'تفسير لوغندا · نكاتا والسديس',
+    style: 'Luganda Tafsir + Sudais',
+    country: 'Uganda · Makkah',
+    isLugandaTafsir: true,
+  },
   {
     id: 'alafasy',
     everyAyahFolder: 'Alafasy_128kbps',
@@ -923,7 +938,14 @@ function pad3(n: number): string {
   return String(n).padStart(3, '0');
 }
 
-export function getSurahAudioUrl(reciterId: string, surahNumber: number): string {
+export function getSurahAudioUrl(
+  reciterId: string,
+  surahNumber: number,
+  part = 1
+): string {
+  if (reciterId === LUGANDA_NKATA_RECITER_ID) {
+    return getLugandaNkataAudioUrl(surahNumber, part);
+  }
   const reciter = QURAN_RECITERS.find((r) => r.id === reciterId) ?? QURAN_RECITERS[0];
   return `https://download.quranicaudio.com/quran/${reciter.quranicAudioFolder}/${pad3(surahNumber)}.mp3`;
 }
@@ -1063,7 +1085,11 @@ export async function fetchAndCacheAudioUrl(remoteUrl: string): Promise<boolean>
       }
     }
 
-    const response = await fetch(remoteUrl, {mode: 'cors', cache: 'no-store'});
+    const isSameOrigin = remoteUrl.startsWith('/');
+    const response = await fetch(
+      remoteUrl,
+      isSameOrigin ? {cache: 'no-store'} : {mode: 'cors', cache: 'no-store'}
+    );
     if (!response.ok || response.status !== 200) return false;
     const buffer = await response.arrayBuffer();
     if (buffer.byteLength < 1024) return false;
@@ -1123,12 +1149,17 @@ export async function removeSurahFromOfflineCache(
   reciterId: string,
   surahNumber: number
 ): Promise<void> {
-  const url = getSurahAudioUrl(reciterId, surahNumber);
-  await deleteAudioBufferFromIdb(url);
+  const partCount =
+    reciterId === LUGANDA_NKATA_RECITER_ID ? getLugandaNkataPartCount(surahNumber) : 1;
+  const urls: string[] = [];
+  for (let p = 1; p <= partCount; p++) {
+    urls.push(getSurahAudioUrl(reciterId, surahNumber, p));
+  }
+  await Promise.all(urls.map((url) => deleteAudioBufferFromIdb(url)));
   if (typeof caches !== 'undefined') {
     try {
       const cache = await caches.open(AUDIO_CACHE_NAME);
-      await cache.delete(url);
+      await Promise.all(urls.map((url) => cache.delete(url)));
     } catch {
       // Ignore cache delete error
     }
@@ -1139,31 +1170,44 @@ export async function listCachedSurahNumbersForReciter(reciterId: string): Promi
   try {
     const reciter = QURAN_RECITERS.find((r) => r.id === reciterId);
     if (!reciter) return [];
-    const prefix = `https://download.quranicaudio.com/quran/${reciter.quranicAudioFolder}/`;
+    const isLuganda = reciterId === LUGANDA_NKATA_RECITER_ID;
+    const prefix = isLuganda
+      ? '/api/quran/luganda/'
+      : `https://download.quranicaudio.com/quran/${reciter.quranicAudioFolder}/`;
     const cachedSet = new Set<number>();
+
+    const parseSurahFromUrl = (rawUrl: string): number | null => {
+      if (isLuganda) {
+        const idx = rawUrl.indexOf('/api/quran/luganda/');
+        if (idx === -1) return null;
+        const tail = rawUrl.slice(idx + '/api/quran/luganda/'.length);
+        const m = /^(\d{3})(?:-p\d)?\.mp3$/.exec(tail);
+        if (!m) return null;
+        const n = Number.parseInt(m[1], 10);
+        return n >= 1 && n <= 114 ? n : null;
+      }
+      if (rawUrl.startsWith(prefix) && rawUrl.endsWith('.mp3')) {
+        const parsed = Number.parseInt(rawUrl.slice(prefix.length, -4), 10);
+        return Number.isFinite(parsed) && parsed >= 1 && parsed <= 114 ? parsed : null;
+      }
+      return null;
+    };
 
     const idbKeys = await listAudioKeysFromIdb();
     for (const url of idbKeys) {
-      if (url.startsWith(prefix) && url.endsWith('.mp3')) {
-        const parsed = Number.parseInt(url.slice(prefix.length, -4), 10);
-        if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 114) {
-          cachedSet.add(parsed);
-        }
-      }
+      const parsed = parseSurahFromUrl(url);
+      if (parsed) cachedSet.add(parsed);
     }
 
     if (typeof caches !== 'undefined') {
       const cache = await caches.open(AUDIO_CACHE_NAME);
       const keys = await cache.keys();
       for (const req of keys) {
-        if (req.url.startsWith(prefix) && req.url.endsWith('.mp3')) {
-          const match = await cache.match(req);
-          if (match && match.type !== 'opaque' && match.status === 200) {
-            const parsed = Number.parseInt(req.url.slice(prefix.length, -4), 10);
-            if (Number.isFinite(parsed) && parsed >= 1 && parsed <= 114) {
-              cachedSet.add(parsed);
-            }
-          }
+        const parsed = parseSurahFromUrl(req.url);
+        if (!parsed) continue;
+        const match = await cache.match(req);
+        if (match && match.type !== 'opaque' && match.status === 200) {
+          cachedSet.add(parsed);
         }
       }
     }
@@ -1194,7 +1238,16 @@ export async function downloadAllSurahsForReciter(
     if (shouldStop?.()) break;
     const batch = missing.slice(i, i + 4);
     const results = await Promise.all(
-      batch.map((s) => fetchAndCacheAudioUrl(getSurahAudioUrl(reciterId, s)))
+      batch.map(async (s) => {
+        const partCount =
+          reciterId === LUGANDA_NKATA_RECITER_ID ? getLugandaNkataPartCount(s) : 1;
+        let allOk = true;
+        for (let p = 1; p <= partCount; p++) {
+          const ok = await fetchAndCacheAudioUrl(getSurahAudioUrl(reciterId, s, p));
+          if (!ok) allOk = false;
+        }
+        return allOk;
+      })
     );
     succeeded += results.filter(Boolean).length;
     done += batch.length;

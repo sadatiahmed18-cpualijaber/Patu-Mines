@@ -13,6 +13,8 @@ import {DonationsView} from './components/DonationsView';
 import {HolyQuranHub} from './components/HolyQuranHub';
 import {IslamicCalendarEventsView} from './components/IslamicCalendarEventsView';
 import {MembersView} from './components/MembersView';
+import {ClassicalHadithBookView} from './components/ClassicalHadithBookView';
+import {NawawiHadithBookView} from './components/NawawiHadithBookView';
 import {QiblaCompassView} from './components/QiblaCompassView';
 import {SistersAffairsView} from './components/SistersAffairsView';
 import {StudentAccountView} from './components/StudentAccountView';
@@ -283,6 +285,21 @@ export default function App() {
                 ?.scrollIntoView({behavior: 'smooth', block: 'start'});
             }, 140);
           }}
+        />
+      )}
+      {activeSection === 'nawawi' && (
+        <NawawiHadithBookView logoSrc={store.db.branding?.logoDataUrl || undefined} />
+      )}
+      {activeSection === 'umdat' && (
+        <ClassicalHadithBookView
+          book="umdat"
+          logoSrc={store.db.branding?.logoDataUrl || undefined}
+        />
+      )}
+      {activeSection === 'bulugh' && (
+        <ClassicalHadithBookView
+          book="bulugh"
+          logoSrc={store.db.branding?.logoDataUrl || undefined}
         />
       )}
       {activeSection === 'qibla' && <QiblaCompassView />}

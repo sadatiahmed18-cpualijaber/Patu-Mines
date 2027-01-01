@@ -2,8 +2,10 @@ import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import {Readable} from 'node:stream';
 import express from 'express';
 import nodemailer from 'nodemailer';
+import {getLugandaNkataArchiveUrl} from './src/data/lugandaNkataAudio.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const HAS_DIST_BUILD = fs.existsSync(path.resolve(process.cwd(), 'dist', 'index.html'));
@@ -816,6 +818,33 @@ const DAILY_TAFSIR_VERSE_KEYS: ReadonlyArray<string> = [
   '112:1', '3:173', '6:59', '7:156', '10:57', '12:87', '21:87', '42:30',
 ];
 
+const RAMADAN_TAFSIR_VERSE_KEYS: ReadonlyArray<string> = [
+  '2:183', '2:184', '2:185', '2:186', '2:187', '97:1', '97:2', '97:3',
+  '97:4', '97:5', '44:3', '33:35', '9:112', '76:8', '2:153', '39:10',
+  '51:17', '51:18', '25:64', '73:2', '73:20', '2:196', '5:89', '66:8',
+  '3:133', '3:134', '2:261', '2:274', '59:18', '2:185',
+];
+
+function getKampalaHijriParts(date: Date = new Date()): {
+  isRamadan: boolean;
+  day: number;
+  month: number;
+} {
+  try {
+    const fmt = new Intl.DateTimeFormat('en-TN-u-ca-islamic-umalqura', {
+      timeZone: 'Africa/Kampala',
+      day: 'numeric',
+      month: 'numeric',
+    });
+    const parts = fmt.formatToParts(date);
+    const day = Number(parts.find((p) => p.type === 'day')?.value ?? 1) || 1;
+    const month = Number(parts.find((p) => p.type === 'month')?.value ?? 1) || 1;
+    return {isRamadan: month === 9, day, month};
+  } catch {
+    return {isRamadan: false, day: 1, month: 1};
+  }
+}
+
 function getKampalaDateKey(date: Date = new Date()): string {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -950,8 +979,11 @@ let dailyTafsirInFlight: Promise<Record<string, unknown> | null> | null = null;
 let dailyTafsirLastAttemptAt = 0;
 
 async function fetchTodayIbnKathirReminder(dateKey: string): Promise<Record<string, unknown> | null> {
+  const hijri = getKampalaHijriParts(new Date(`${dateKey}T12:00:00+03:00`));
   const seq = getKampalaDaySequence(dateKey);
-  const verseKey = DAILY_TAFSIR_VERSE_KEYS[seq % DAILY_TAFSIR_VERSE_KEYS.length];
+  const verseKey = hijri.isRamadan
+    ? RAMADAN_TAFSIR_VERSE_KEYS[(Math.max(1, hijri.day) - 1) % RAMADAN_TAFSIR_VERSE_KEYS.length]
+    : DAILY_TAFSIR_VERSE_KEYS[seq % DAILY_TAFSIR_VERSE_KEYS.length];
   const surahNumber = verseKey.split(':')[0];
 
   const [verseRes, chapterRes, tafsirRes] = await Promise.all([
@@ -1002,17 +1034,23 @@ async function fetchTodayIbnKathirReminder(dateKey: string): Promise<Record<stri
   }
 
   return {
-    id: `ibn-kathir-${dateKey}`,
-    title: surahMeaning
-      ? `Surah ${surahName} (${verseKey}) · ${surahMeaning}`
-      : `Surah ${surahName} (${verseKey})`,
+    id: hijri.isRamadan ? `ibn-kathir-ramadan-${dateKey}` : `ibn-kathir-${dateKey}`,
+    title: hijri.isRamadan
+      ? `Ramadan Day ${hijri.day} · Surah ${surahName} (${verseKey})`
+      : surahMeaning
+        ? `Surah ${surahName} (${verseKey}) · ${surahMeaning}`
+        : `Surah ${surahName} (${verseKey})`,
     arabicText,
     translation,
-    source: `Surah ${surahName} (${verseKey}) — Tafsir Ibn Kathir (Abridged)`,
+    source: hijri.isRamadan
+      ? `Surah ${surahName} (${verseKey}) — Ramadan Fasting · Tafsir Ibn Kathir`
+      : `Surah ${surahName} (${verseKey}) — Tafsir Ibn Kathir (Abridged)`,
     reflection,
     category: 'Quran',
     date: dateKey,
-    author: 'Tafsir Ibn Kathir (Daily Auto-Post)',
+    author: hijri.isRamadan
+      ? 'Ramadan Fasting · Tafsir Ibn Kathir (Daily Auto-Post)'
+      : 'Tafsir Ibn Kathir (Daily Auto-Post)',
   };
 }
 
@@ -1020,7 +1058,8 @@ async function ensureTodayIbnKathirReminder(options?: {
   force?: boolean;
 }): Promise<Record<string, unknown> | null> {
   const dateKey = getKampalaDateKey();
-  const targetId = `ibn-kathir-${dateKey}`;
+  const hijri = getKampalaHijriParts(new Date(`${dateKey}T12:00:00+03:00`));
+  const targetId = hijri.isRamadan ? `ibn-kathir-ramadan-${dateKey}` : `ibn-kathir-${dateKey}`;
   const existingList = Array.isArray(stateEnvelope.publicState.reminders)
     ? stateEnvelope.publicState.reminders
     : [];
@@ -1566,8 +1605,67 @@ async function startServer() {
     });
   });
 
+  app.get('/api/quran/luganda/:fileName', async (req, res) => {
+    const fileName = String(req.params.fileName || '');
+    const match = /^(\d{3})(?:-p([1-9]))?\.mp3$/.exec(fileName);
+    if (!match) {
+      res.status(400).json({ok: false, error: 'Invalid Surah audio identifier.'});
+      return;
+    }
+    const surahNumber = Number.parseInt(match[1], 10);
+    const part = match[2] ? Number.parseInt(match[2], 10) : 1;
+    if (surahNumber < 1 || surahNumber > 114) {
+      res.status(404).json({ok: false, error: 'Surah not found.'});
+      return;
+    }
+    const archiveUrl = getLugandaNkataArchiveUrl(surahNumber, part);
+    if (!archiveUrl) {
+      res.status(404).json({ok: false, error: 'Recording not found.'});
+      return;
+    }
+    try {
+      const upstream = await fetch(archiveUrl, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!upstream.ok || !upstream.body) {
+        res.status(502).json({ok: false, error: 'Upstream Luganda audio unavailable.'});
+        return;
+      }
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.setHeader('Content-Disposition', `inline; filename="nkata-luganda-${fileName}"`);
+      const contentLen = upstream.headers.get('content-length');
+      if (contentLen && /^\d+$/.test(contentLen)) {
+        res.setHeader('Content-Length', contentLen);
+      }
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('node:stream/web').ReadableStream
+      );
+      req.on('close', () => {
+        if (!res.writableEnded) {
+          nodeStream.destroy();
+        }
+      });
+      nodeStream.on('error', () => {
+        if (!res.headersSent) {
+          res.status(502).end();
+        } else {
+          res.end();
+        }
+      });
+      nodeStream.pipe(res);
+    } catch {
+      if (!res.headersSent) {
+        res.status(502).json({ok: false, error: 'Could not stream Luganda Tafsir audio.'});
+      }
+    }
+  });
+
   app.get('/api/public-state', (_req, res) => {
-    const todayTafsirId = `ibn-kathir-${getKampalaDateKey()}`;
+    const dk = getKampalaDateKey();
+    const hijri = getKampalaHijriParts(new Date(`${dk}T12:00:00+03:00`));
+    const todayTafsirId = hijri.isRamadan ? `ibn-kathir-ramadan-${dk}` : `ibn-kathir-${dk}`;
     const hasTodayTafsir =
       Array.isArray(stateEnvelope.publicState.reminders) &&
       stateEnvelope.publicState.reminders.some(
@@ -1667,7 +1765,9 @@ async function startServer() {
       reminders: (() => {
         if (!Array.isArray(incoming.reminders)) return prev.reminders;
         const incomingList = incoming.reminders.slice(0, 500);
-        const todayId = `ibn-kathir-${getKampalaDateKey()}`;
+        const dk = getKampalaDateKey();
+        const hijri = getKampalaHijriParts(new Date(`${dk}T12:00:00+03:00`));
+        const todayId = hijri.isRamadan ? `ibn-kathir-ramadan-${dk}` : `ibn-kathir-${dk}`;
         const prevToday = Array.isArray(prev.reminders)
           ? prev.reminders.find(
               (r) => r && typeof r === 'object' && (r as Record<string, unknown>).id === todayId

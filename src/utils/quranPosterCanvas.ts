@@ -235,9 +235,15 @@ export async function renderQuranReminderPosterBlob(
   ctx.textBaseline = 'top';
   ctx.fillStyle = '#E6C98C';
   ctx.font = '600 20px "Plus Jakarta Sans", -apple-system, sans-serif';
-  const kicker = isIbnKathir
-    ? 'DAILY QUR’AN REMINDER  ·  TAFSIR IBN KATHIR'
-    : 'DAILY QUR’AN REMINDER';
+  const isRamadanVerse =
+    reminder.id.startsWith('ramadan-quran-') ||
+    reminder.id.startsWith('ibn-kathir-ramadan-') ||
+    reminder.source.toLowerCase().includes('ramadan fasting');
+  const kicker = isRamadanVerse
+    ? 'RAMADAN FASTING  ·  TAFSIR IBN KATHIR'
+    : isIbnKathir
+      ? 'DAILY QUR’AN REMINDER  ·  TAFSIR IBN KATHIR'
+      : 'DAILY QUR’AN REMINDER';
   ctx.fillText(kicker, width / 2, y);
   y += 38;
 

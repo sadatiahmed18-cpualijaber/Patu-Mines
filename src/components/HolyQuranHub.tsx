@@ -58,6 +58,7 @@ import {
   removeSurahFromOfflineCache,
   SURAH_CATALOG,
 } from '../data/quranCatalog';
+import {getLugandaNkataPartCount} from '../data/lugandaNkataAudio';
 import {ArabicScriptStyle, AyahItem, StudentAccount} from '../types/bumsa';
 import {
   analyzeArabicForTajweed,
@@ -490,6 +491,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
 
   const [selectedSurahNum, setSelectedSurahNum] = useState<number>(1);
   const [selectedReciterId, setSelectedReciterId] = useState<string>(QURAN_RECITERS[0].id);
+  const [lugandaPart, setLugandaPart] = useState<number>(1);
   const [browseTab, setBrowseTab] = useState<'surah' | 'juz'>('surah');
   const [surahSearch, setSurahSearch] = useState<string>('');
   const [revFilter, setRevFilter] = useState<'All' | 'Meccan' | 'Medinan'>('All');
@@ -699,6 +701,15 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
     [selectedReciterId]
   );
 
+  const lugandaPartCount = useMemo(
+    () => (selectedReciter.isLugandaTafsir ? getLugandaNkataPartCount(selectedSurahNum) : 1),
+    [selectedReciter.isLugandaTafsir, selectedSurahNum]
+  );
+
+  useEffect(() => {
+    setLugandaPart(1);
+  }, [selectedSurahNum]);
+
   const isReciterFullyCached = cachedSurahsForReciter.length >= 114;
 
   const filteredSurahs = useMemo(() => {
@@ -823,8 +834,8 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
         ayahs[activeAyahIndex].numberInSurah
       );
     }
-    return getSurahAudioUrl(selectedReciterId, selectedSurahNum);
-  }, [playbackMode, ayahs, activeAyahIndex, selectedReciterId, selectedSurahNum]);
+    return getSurahAudioUrl(selectedReciterId, selectedSurahNum, lugandaPart);
+  }, [playbackMode, ayahs, activeAyahIndex, selectedReciterId, selectedSurahNum, lugandaPart]);
 
   useEffect(() => {
     let cancelled = false;
@@ -912,7 +923,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
       let cachedBlobUrl = await getCachedAudioObjectUrl(resolvedTargetUrl);
 
       if (!cachedBlobUrl && !isOnline && playbackMode === 'ayah') {
-        const fullSurahUrl = getSurahAudioUrl(selectedReciterId, selectedSurahNum);
+        const fullSurahUrl = getSurahAudioUrl(selectedReciterId, selectedSurahNum, lugandaPart);
         const fullSurahBlob = await getCachedAudioObjectUrl(fullSurahUrl);
         if (fullSurahBlob) {
           cachedBlobUrl = fullSurahBlob;
@@ -998,7 +1009,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
       const remoteUrl = getAyahAudioUrl(selectedReciterId, selectedSurahNum, ayah.numberInSurah);
       let cachedUrl = await getCachedAudioObjectUrl(remoteUrl);
       if (!cachedUrl && !isOnline) {
-        const fullSurahUrl = getSurahAudioUrl(selectedReciterId, selectedSurahNum);
+        const fullSurahUrl = getSurahAudioUrl(selectedReciterId, selectedSurahNum, lugandaPart);
         const fullSurahBlob = await getCachedAudioObjectUrl(fullSurahUrl);
         if (fullSurahBlob) {
           cachedUrl = fullSurahBlob;
@@ -1038,11 +1049,19 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
   const handleSaveCurrentSurahOffline = async () => {
     setSavingSurah(true);
     setOfflineStatusMsg('');
-    const surahUrl = getSurahAudioUrl(selectedReciterId, selectedSurahNum);
-    const [audioOk] = await Promise.all([
-      fetchAndCacheAudioUrl(surahUrl),
+    const partTotal = selectedReciter.isLugandaTafsir
+      ? getLugandaNkataPartCount(selectedSurahNum)
+      : 1;
+    const partUrls: string[] = [];
+    for (let p = 1; p <= partTotal; p++) {
+      partUrls.push(getSurahAudioUrl(selectedReciterId, selectedSurahNum, p));
+    }
+    const [audioResults] = await Promise.all([
+      Promise.all(partUrls.map((url) => fetchAndCacheAudioUrl(url))),
       fetchSurahAyahs(selectedSurahNum),
     ]);
+    const savedParts = audioResults.filter(Boolean).length;
+    const audioOk = savedParts === partTotal;
     const sampleAyahs = ayahs.slice(0, 15);
     await Promise.all(
       sampleAyahs.map((a) =>
@@ -1053,8 +1072,12 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
     setSavingSurah(false);
     setOfflineStatusMsg(
       audioOk
-        ? `Saved Surah ${selectedSurah.nameEnglish} (${selectedReciter.name}) for offline playback.`
-        : 'Could not download audio right now. Connect to the internet to save offline.'
+        ? partTotal > 1
+          ? `Saved all ${partTotal} parts of Surah ${selectedSurah.nameEnglish} (${selectedReciter.name}) for offline playback.`
+          : `Saved Surah ${selectedSurah.nameEnglish} (${selectedReciter.name}) for offline playback.`
+        : savedParts > 0
+          ? `Saved ${savedParts}/${partTotal} parts of Surah ${selectedSurah.nameEnglish}. Connect to save the rest.`
+          : 'Could not download audio right now. Connect to the internet to save offline.'
     );
   };
 
@@ -1105,7 +1128,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
       }
     }
     setPackProgress({done: 0, total: tasks.length});
-    setOfflineStatusMsg('Downloading offline starter pack across all 10 reciters...');
+    setOfflineStatusMsg('Downloading offline starter pack across all 11 reciters...');
     let completed = 0;
     let succeeded = 0;
 
@@ -1123,7 +1146,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
     await refreshCacheStats(selectedReciterId, selectedSurahNum);
     setPackProgress(null);
     setOfflineStatusMsg(
-      `Offline Starter Pack ready (${succeeded}/${tasks.length} audio tracks cached across all 10 reciters).`
+      `Offline Starter Pack ready (${succeeded}/${tasks.length} audio tracks cached across all 11 reciters).`
     );
   };
 
@@ -1601,7 +1624,41 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
             </span>
           </button>
 
-          {/* Expandable 10-Reciter Selector */}
+          {/* Luganda Tafsir Note + Multi-Part Selector */}
+          {selectedReciter.isLugandaTafsir && (
+            <div className="px-4 py-2 bg-[#C8A464]/10 dark:bg-[#231F18] border-b border-stone-200 dark:border-[#2E2E2E] space-y-1.5">
+              <p className="text-[11px] leading-snug text-stone-700 dark:text-zinc-300">
+                Luganda interpretation by Sheikh Ismail Nkata with Sheikh Abdul Rahman As-Sudais.
+                Downloadable for offline listening.
+              </p>
+              {lugandaPartCount > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-semibold text-[#8E6B28] dark:text-[#DFBD7C]">
+                    {selectedSurah.nameEnglish}:
+                  </span>
+                  {Array.from({length: lugandaPartCount}, (_, i) => i + 1).map((part) => (
+                    <button
+                      key={part}
+                      type="button"
+                      onClick={() => {
+                        setPlaybackMode('surah');
+                        setLugandaPart(part);
+                      }}
+                      className={`px-2 py-0.5 rounded text-[11px] font-semibold transition-colors ${
+                        lugandaPart === part
+                          ? 'bg-[#C8A464] text-[#1A1610]'
+                          : 'bg-white/80 dark:bg-[#2B2B2B] text-stone-700 dark:text-zinc-200 border border-stone-300 dark:border-zinc-700 hover:border-[#C8A464]'
+                      }`}
+                    >
+                      Part {part}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Expandable 11-Reciter Selector */}
           {showReciterDrawer && (
             <div className="p-2.5 bg-stone-50 dark:bg-[#191919] border-b border-stone-200 dark:border-[#2E2E2E] max-h-[280px] overflow-y-auto space-y-1">
               {QURAN_RECITERS.map((reciter, idx) => {
@@ -1728,7 +1785,7 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                   >
                     {packProgress
                       ? `Pack ${packProgress.done}/${packProgress.total}...`
-                      : 'Starter Pack (10 Qaris)'}
+                      : 'Starter Pack (11 Qaris)'}
                   </button>
                 )}
               </div>
@@ -2395,6 +2452,33 @@ export const HolyQuranHub: React.FC<HolyQuranHubProps> = ({
                     </span>
                   </div>
                 </div>
+
+                {selectedReciter.isLugandaTafsir &&
+                  playbackMode === 'surah' &&
+                  lugandaPartCount > 1 && (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-semibold text-[#8E6B28] dark:text-[#DFBD7C]">
+                        Luganda Audio Part:
+                      </span>
+                      {Array.from({length: lugandaPartCount}, (_, i) => i + 1).map((part) => (
+                        <button
+                          key={part}
+                          type="button"
+                          onClick={() => {
+                            pendingAutoPlayRef.current = isPlaying;
+                            setLugandaPart(part);
+                          }}
+                          className={`px-2 py-0.5 rounded font-semibold transition-colors ${
+                            lugandaPart === part
+                              ? 'bg-[#C8A464] text-[#1A1610]'
+                              : 'bg-stone-200/70 dark:bg-[#2B2B2B] text-stone-700 dark:text-zinc-200 hover:bg-stone-300/70 dark:hover:bg-[#353535]'
+                          }`}
+                        >
+                          Part {part}
+                        </button>
+                      ))}
+                    </div>
+                  )}
 
                 <div className="flex items-center gap-3">
                   <span className="font-mono-tabular text-[11px] text-stone-500 dark:text-zinc-400 w-10">
