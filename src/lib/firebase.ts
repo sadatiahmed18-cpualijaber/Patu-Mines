@@ -225,6 +225,23 @@ export async function signInGrandAdminWithGoogle(): Promise<{
     }
     return { ok: true, email };
   } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as {code?: unknown}).code || '')
+        : '';
+    if (code === 'auth/popup-blocked') {
+      return {
+        ok: false,
+        error:
+          'Google sign-in popup was blocked by your browser. Please allow popups for this site or open the app in Chrome/Safari and tap Connect Google Cloud again.',
+      };
+    }
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return {
+        ok: false,
+        error: 'Google sign-in window was closed before completing. Tap Connect Google Cloud to try again.',
+      };
+    }
     const msg = error instanceof Error ? error.message : 'Google sign-in was cancelled or blocked.';
     return { ok: false, error: msg };
   }
